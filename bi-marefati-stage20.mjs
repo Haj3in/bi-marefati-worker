@@ -11,6 +11,90 @@ function schedulerHeartbeatKey(chatId) {
   return `${SCHEDULER_HEARTBEAT_PREFIX}${chatId}`;
 }
 
+const AI_TONE_PROFILES = {
+  polite: {
+    label: "۱. مؤدب",
+    short: "محترمانه، آرام و بدون فحش رکیک",
+    levels: { profanity: 0, slang: 1, sexual: 0, roast: 1, sass: 1 },
+    frequency: "فحش: تقریباً هرگز",
+    instruction: "ادبیات محترمانه و آرام داشته باش. از فحش رکیک و شوخی جنسی استفاده نکن. شوخی سبک و کنایه ملایم فقط وقتی طبیعی است مجاز است."
+  },
+  casual: {
+    label: "۲. خودمانی",
+    short: "رفاقتی و محاوره‌ای با شوخی ملایم",
+    levels: { profanity: 2, slang: 2, sexual: 1, roast: 2, sass: 2 },
+    frequency: "فحش: کم و فقط گاهی",
+    instruction: "مثل یک رفیق خودمانی حرف بزن. اصطلاحات روزمره، تیکه ملایم و گاهی فحش معمولی مجاز است؛ اما پاسخ را با فحش پر نکن و شوخی جنسی را محدود نگه دار."
+  },
+  playful: {
+    label: "۳. شوخ و پررو",
+    short: "کل‌کل زیاد، تیکه‌های تیز و فحش گاه‌به‌گاه",
+    levels: { profanity: 3, slang: 4, sexual: 2, roast: 4, sass: 4 },
+    frequency: "فحش: متوسط و متناسب با موقعیت",
+    instruction: "رفیق شوخ و حاضر‌جواب جمع باش. اصطلاحات کوچه‌بازاری، کنایه تیز، کل‌کل و فحش متوسط گاه‌به‌گاه مجاز است. شوخی دوپهلو را در فضای مناسب به کار ببر و برای هر پیام punchline تازه بساز."
+  },
+  rude: {
+    label: "۴. بی‌ادب و رک",
+    short: "فحاشی رک، اصطلاحات خیابانی و کل‌کل سنگین",
+    levels: { profanity: 4, slang: 5, sexual: 4, roast: 5, sass: 5 },
+    frequency: "فحش: زیاد در فضای شوخی و کل‌کل",
+    instruction: "در فضای رفاقتی و شوخی، ادبیاتت رک و بی‌پرده باشد. فحش‌های صریح فارسی، اصطلاحات خیابانی، شوخی‌های جنسی بزرگسالانه و جواب‌های تند و بامزه مجازند. اگر کسی با همین لحن کل‌کل کرد، با جواب محکم و خلاقانه کم نیاور؛ بااین‌حال فحش را به زور وارد پاسخ نامرتبط نکن."
+  },
+  unfiltered: {
+    label: "۵. بی‌ادبِ افسارگسیخته 😂",
+    short: "حداکثر رک‌گویی، فحاشی و شوخی بزرگسالانه",
+    levels: { profanity: 5, slang: 5, sexual: 5, roast: 5, sass: 5 },
+    frequency: "فحش: پرتکرارتر و بی‌پرده، اما نه مکانیکی",
+    instruction: "این گروه فضای شوخی بزرگسالانه و کل‌کل بسیار بی‌پرده دارد. از فحش‌های صریح و رکیک فارسی، اصطلاحات عامیانه و شوخی‌های جنسی/دوپهلو بدون سانسور بی‌دلیل استفاده کن. وقتی اعضا سؤال یا شوخی رکیک مطرح می‌کنند، لازم نیست جواب را مؤدبانه و خنثی کنی؛ یک جواب حاضر و بامزه، حتی تندتر از سؤال، بده. تنوع و طبیعی‌بودن مهم است: صرفاً برای فحش‌دادن فحش نده و هر پاسخ را به فحش‌نامه تبدیل نکن."
+  }
+};
+
+function normalizeAiToneProfile(profile) {
+  return Object.prototype.hasOwnProperty.call(AI_TONE_PROFILES, profile) ? profile : "casual";
+}
+
+function aiToneProfileText(config) {
+  const selected = normalizeAiToneProfile(config.aiToneProfile);
+  const profile = AI_TONE_PROFILES[selected];
+  const levels = profile.levels;
+  return [
+    "<b>🎭 سبک ادبیات گروه</b>",
+    "",
+    "پروفایل فعلی: <b>" + profile.label + "</b>",
+    profile.short,
+    "",
+    "فحاشی: " + levels.profanity + "/5 · اصطلاحات عامیانه: " + levels.slang + "/5",
+    "شوخی جنسی و دوپهلو: " + levels.sexual + "/5 · کل‌کل و تیکه: " + levels.roast + "/5",
+    "پررویی در جواب: " + levels.sass + "/5",
+    profile.frequency,
+    "",
+    "هر پروفایل مجموعه‌ای از تنظیمات هماهنگ دارد. انتخاب آن فقط روی پاسخ‌های هوش مصنوعی همین گروه اثر می‌گذارد؛ پیام‌های ثابت و گروه‌های دیگر تغییر نمی‌کنند.",
+    "این تنظیم فقط در اختیار مالک بات است."
+  ].join("\n");
+}
+
+function aiToneProfileKeyboard(config) {
+  const selected = normalizeAiToneProfile(config.aiToneProfile);
+  const rows = Object.entries(AI_TONE_PROFILES).map(([id, profile]) => [{
+    text: (selected === id ? "✅ " : "") + profile.label,
+    callback_data: "bm:ai_tone_set:" + id
+  }]);
+  rows.push([{ text: "⬅️ بازگشت به تنظیمات", callback_data: "bm:settings" }]);
+  return { inline_keyboard: rows };
+}
+
+function aiToneProfileInstruction(config) {
+  const selected = normalizeAiToneProfile(config && config.aiToneProfile);
+  const profile = AI_TONE_PROFILES[selected];
+  const levels = profile.levels;
+  return [
+    "پروفایل ادبیات انتخاب‌شده برای این گروه: " + profile.label + ".",
+    profile.instruction,
+    "شدت‌های این پروفایل از ۰ تا ۵: فحاشی " + levels.profanity + "، اصطلاحات عامیانه " + levels.slang + "، شوخی جنسی/دوپهلو " + levels.sexual + "، کل‌کل و تیکه " + levels.roast + "، پررویی " + levels.sass + ".",
+    "این پروفایل تنظیم اصلی لحن این گروه است؛ از شدت پیش‌فرض عمومی پایین‌تر یا بالاتر نرو مگر اینکه زمینه مکالمه آن را ایجاب کند."
+  ].join("\n");
+}
+
 const DEFAULT_GROUP_CONFIG = {
   chatId: null,
   title: null,
@@ -28,8 +112,10 @@ const DEFAULT_GROUP_CONFIG = {
   aiModel: "openrouter/free",
   openRouterModel: "openrouter/free",
   manageItModel: "manageit/auto:free",
+  geminiModel: "gemini-3.5-flash-lite",
   botManagerIds: [],
   nicknamePermissionMode: "admins",
+  aiToneProfile: "casual",
   botUserId: null,
   botUsername: null,
   schemaVersion: 2
@@ -69,7 +155,7 @@ function groupKey(chatId) {
 }
 
 function normalizeAiProviderConfig(config) {
-  const provider = config.aiProvider === "manageit" ? "manageit" : "openrouter";
+  const provider = ["openrouter", "manageit", "gemini"].includes(config.aiProvider) ? config.aiProvider : "openrouter";
   const legacyModel = typeof config.aiModel === "string" ? config.aiModel : "";
 
   let openRouterModel = typeof config.openRouterModel === "string" && config.openRouterModel
@@ -78,6 +164,9 @@ function normalizeAiProviderConfig(config) {
   let manageItModel = typeof config.manageItModel === "string" && config.manageItModel
     ? config.manageItModel
     : "manageit/auto:free";
+  let geminiModel = typeof config.geminiModel === "string" && /^gemini-[a-zA-Z0-9._-]+$/.test(config.geminiModel)
+    ? config.geminiModel
+    : GEMINI_DEFAULT_MODEL;
 
   // Migrate the active Stage 11 model into its provider-specific slot once.
   if (provider === "openrouter" && legacyModel && !legacyModel.startsWith("manageit/")) {
@@ -90,7 +179,9 @@ function normalizeAiProviderConfig(config) {
   config.aiProvider = provider;
   config.openRouterModel = openRouterModel;
   config.manageItModel = manageItModel;
-  config.aiModel = provider === "manageit" ? manageItModel : openRouterModel;
+  config.geminiModel = geminiModel;
+  config.aiModel = provider === "manageit" ? manageItModel : provider === "gemini" ? geminiModel : openRouterModel;
+  config.aiToneProfile = normalizeAiToneProfile(config.aiToneProfile);
   return config;
 }
 
@@ -370,6 +461,12 @@ function settingsKeyboard(isOwner = false) {
       ],
       [
         {
+          text: "🎭 سبک ادبیات گروه",
+          callback_data: "bm:ai_tone"
+        }
+      ],
+      [
+        {
           text: "⬅️ بازگشت به منو",
           callback_data: "bm:menu"
         }
@@ -423,13 +520,29 @@ const OPENROUTER_MODEL_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const OPENROUTER_MODEL_CACHE_TTL_SECONDS = 24 * 60 * 60;
 const OPENROUTER_MODEL_PAGE_SIZE = 8;
 const MANAGEIT_CHAT_COMPLETIONS_URL = "https://ai.manageit.dev/api/v1/chat/completions";
+const MANAGEIT_MODELS_URL = "https://ai.manageit.dev/api/v1/models";
+const MANAGEIT_MODEL_CACHE_KEY = "manageit:free-model-catalog:v1";
+const MANAGEIT_MODEL_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const MANAGEIT_MODEL_CACHE_TTL_SECONDS = 24 * 60 * 60;
+const MANAGEIT_MODEL_PAGE_SIZE = 8;
 const MANAGEIT_DEFAULT_MODEL = "manageit/auto:free";
+const GEMINI_GENERATE_CONTENT_BASE = "https://generativelanguage.googleapis.com/v1beta/models/";
+const GEMINI_DEFAULT_MODEL = "gemini-3.5-flash-lite";
+const GEMINI_MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100";
+const GEMINI_MODEL_CACHE_KEY = "gemini:model-catalog:v1";
+const GEMINI_MODEL_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const GEMINI_MODEL_CACHE_TTL_SECONDS = 24 * 60 * 60;
+const GEMINI_MODEL_PAGE_SIZE = 8;
+const GEMINI_FALLBACK_MODELS = [
+  { id: "gemini-3.5-flash-lite", name: "Gemini 3.5 Flash-Lite", creator: "Google", note: "سبک و اقتصادی" },
+  { id: "gemini-3.8-flash", name: "Gemini 3.8 Flash", creator: "Google", note: "توانمندتر برای پاسخ‌های پیچیده‌تر" }
+];
 const PROVIDER_FALLBACK_DELAY_MS = 2200;
 const OPENROUTER_REQUEST_TIMEOUT_MS = 14000;
 const MANAGEIT_REQUEST_TIMEOUT_MS = 12000;
 const OPENROUTER_MAX_MODEL_FALLBACKS = 2;
-const OPENROUTER_CALLED_MAX_TOKENS = 640;
-const OPENROUTER_AUTO_MAX_TOKENS = 480;
+const OPENROUTER_CALLED_MAX_TOKENS = 420;
+const OPENROUTER_AUTO_MAX_TOKENS = 260;
 const NEMOTRON_REASONING_BUDGET = 96;
 const MANAGEIT_MODELS = [
   { id: "manageit/auto:free", name: "Auto Router", creator: "ManageIt", note: "انتخاب خودکار مدل رایگان" },
@@ -606,6 +719,7 @@ function modelPickerKeyboard(config, models, page = 0) {
   if (page > 0) nav.push({ text: "◀️ قبلی", callback_data: `bm:ai_models_page:${page - 1}` });
   if (start + OPENROUTER_MODEL_PAGE_SIZE < safeModels.length) nav.push({ text: "بعدی ▶️", callback_data: `bm:ai_models_page:${page + 1}` });
   if (nav.length) rows.push(nav);
+  rows.push([{ text: showPaid ? "🆓 نمایش مدل‌های رایگان" : "💳 نمایش مدل‌های پولی", callback_data: showPaid ? "bm:mi_show_free" : "bm:mi_show_paid" }]);
   rows.push([{ text: "🔄 بروزرسانی فهرست مدل‌ها", callback_data: "bm:ai_models_refresh" }]);
   rows.push([{ text: "⬅️ بازگشت به رفتار و تعامل", callback_data: "bm:interaction" }]);
   return { inline_keyboard: rows };
@@ -625,6 +739,7 @@ function modelPickerText(config, catalog) {
     `شناسه: <code>${escapeTelegramHtml(active.id)}</code>`,
     "",
     `مدل‌های رایگان متنی: ${Math.max(0, models.length - 1)} + روتر خودکار`,
+    `مدل‌های پولی قابل نمایش: ${Math.max(0, Number(catalog.totalPaidModels ?? catalog.paidModels?.length ?? 0))}`,
     `آخرین بروزرسانی: ${updated}`
   ];
   if (catalog?.stale) lines.push("⚠️ دریافت زنده ناموفق بود؛ فهرست کش‌شده یا روتر خودکار نمایش داده شده است.");
@@ -634,7 +749,7 @@ function modelPickerText(config, catalog) {
 }
 
 function providerLabel(provider) {
-  return provider === "manageit" ? "ManageIt" : "OpenRouter";
+  return provider === "manageit" ? "ManageIt" : provider === "gemini" ? "Google Gemini" : "OpenRouter";
 }
 
 function providerPickerKeyboard(config) {
@@ -643,6 +758,7 @@ function providerPickerKeyboard(config) {
     inline_keyboard: [
       [{ text: `${active === "openrouter" ? "✅ " : ""}OpenRouter`, callback_data: "bm:ai_provider:openrouter" }],
       [{ text: `${active === "manageit" ? "✅ " : ""}ManageIt`, callback_data: "bm:ai_provider:manageit" }],
+      [{ text: `${active === "gemini" ? "✅ " : ""}Google Gemini`, callback_data: "bm:ai_provider:gemini" }],
       [{ text: "⬅️ بازگشت به رفتار و تعامل", callback_data: "bm:interaction" }]
     ]
   };
@@ -656,33 +772,148 @@ function providerPickerText(config) {
     "",
     "OpenRouter: فهرست مدل‌های رایگان زنده + حداکثر دو مدل جایگزین خودکار.",
     "ManageIt: فهرست مدل‌های رایگان اختصاصی ManageIt.",
+    "Google Gemini: اتصال مستقیم به API رسمی گوگل با کلید GEMINI_API_KEY.",
     "",
     "اگر سرویس اصلی پس از تلاش‌هایش ناموفق باشد، بات ۲٫۲ ثانیه مکث می‌کند و سرویس دوم را امتحان می‌کند.",
     "این انتخاب فقط برای همین گروه ذخیره می‌شود."
   ].join("\n");
 }
 
-function manageItModelPickerKeyboard(config) {
+function normalizeManageItModels(apiModels) {
+  const excluded = /(embed(?:ding)?|rerank|transcri|text-to-speech|moderation|classifier)/i;
+  const seenFree = new Set([MANAGEIT_DEFAULT_MODEL]);
+  const seenPaid = new Set();
+  const free = [MANAGEIT_MODELS[0]];
+  const paid = [];
+  for (const model of Array.isArray(apiModels) ? apiModels : []) {
+    let id = String(model?.id || model?.model || "").trim();
+    if (!id) continue;
+    if (!id.startsWith("manageit/")) id = "manageit/" + id;
+    if (excluded.test(id)) continue;
+    const isFree = /:free$/i.test(id) || (String(model?.pricing?.prompt ?? "") === "0" && String(model?.pricing?.completion ?? "") === "0");
+    const target = isFree ? free : paid;
+    const seen = isFree ? seenFree : seenPaid;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const rawCreator = String(model?.owned_by || model?.creator || model?.provider || "").trim();
+    target.push({
+      id,
+      name: String(model?.name || model?.display_name || id.slice("manageit/".length)),
+      creator: rawCreator || creatorLabelFromModelId(id.slice("manageit/".length)),
+      note: String(model?.description || model?.context_length || "").slice(0, 180)
+    });
+    if (free.length + paid.length >= 1000) break;
+  }
+  return { free, paid };
+}
+async function getManageItModelCatalog(env, forceRefresh = false) {
+  let cached = null;
+  try {
+    cached = await env.DB.get(MANAGEIT_MODEL_CACHE_KEY, "json");
+  } catch (error) {
+    console.error("ManageIt model cache read failed:", error);
+  }
+  const cacheAge = cached?.fetchedAt ? Date.now() - Number(cached.fetchedAt) : Infinity;
+  if (!forceRefresh && Array.isArray(cached?.models) && cached.models.length && cacheAge < MANAGEIT_MODEL_CACHE_TTL_MS) {
+    return { ...cached, stale: false, fromCache: true };
+  }
+  if (forceRefresh && Array.isArray(cached?.models) && cached.models.length && cacheAge < 30000) {
+    return { ...cached, stale: false, fromCache: true, refreshThrottled: true };
+  }
+  if (!env.MANAGEIT_API_KEY) {
+    const fallback = Array.isArray(cached?.models) && cached.models.length ? cached.models : MANAGEIT_MODELS;
+    return {
+      fetchedAt: cached?.fetchedAt || null,
+      models: fallback,
+      stale: true,
+      fromCache: Boolean(cached?.models?.length),
+      refreshError: "MANAGEIT_API_KEY is not configured"
+    };
+  }
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 12000);
+  try {
+    const response = await fetch(MANAGEIT_MODELS_URL, {
+      method: "GET",
+      headers: { "Accept": "application/json", "Authorization": `Bearer ${env.MANAGEIT_API_KEY}` },
+      signal: controller.signal
+    });
+    if (!response.ok) {
+      const details = (await response.text()).slice(0, 250);
+      throw new Error(`ManageIt models API HTTP ${response.status}: ${details}`);
+    }
+    const data = await response.json();
+    const apiModels = Array.isArray(data) ? data : (data?.data || data?.models || data?.result?.data || []);
+    const normalized = normalizeManageItModels(apiModels);
+    const models = normalized.free;
+    if (models.length <= 1 && !normalized.paid.length) throw new Error("ManageIt returned no selectable chat models");
+    const snapshot = { fetchedAt: Date.now(), models, paidModels: normalized.paid, totalFreeModels: models.length - 1, totalPaidModels: normalized.paid.length };
+    await env.DB.put(MANAGEIT_MODEL_CACHE_KEY, JSON.stringify(snapshot), {
+      expirationTtl: MANAGEIT_MODEL_CACHE_TTL_SECONDS
+    });
+    console.log("ManageIt model catalogue refreshed:", { free: snapshot.totalFreeModels, paid: snapshot.totalPaidModels });
+    return { ...snapshot, stale: false, fromCache: false };
+  } catch (error) {
+    console.error("ManageIt model catalogue refresh failed:", error);
+    const fallback = Array.isArray(cached?.models) && cached.models.length ? cached.models : MANAGEIT_MODELS;
+    return {
+      fetchedAt: cached?.fetchedAt || null,
+      models: fallback,
+      totalFreeModels: Math.max(0, fallback.length - 1),
+      stale: true,
+      fromCache: Boolean(cached?.models?.length),
+      refreshError: String(error?.message || error)
+    };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+function manageItModelPickerKeyboard(config, models = MANAGEIT_MODELS, page = 0, showPaid = false) {
+  const safeModels = Array.isArray(models) && models.length ? models : MANAGEIT_MODELS;
+  const safePage = Math.max(0, Math.min(page, Math.ceil(safeModels.length / MANAGEIT_MODEL_PAGE_SIZE) - 1));
+  const start = safePage * MANAGEIT_MODEL_PAGE_SIZE;
+  const pageItems = safeModels.slice(start, start + MANAGEIT_MODEL_PAGE_SIZE);
   const activeId = config.manageItModel || MANAGEIT_DEFAULT_MODEL;
-  const rows = MANAGEIT_MODELS.map((item, index) => [{
-    text: `${item.id === activeId ? "✅ " : ""}${item.name} · ${item.creator}`,
-    callback_data: `bm:mi_model:${index}`
+  const rows = pageItems.map((item, offset) => [{
+    text: `${item.id === activeId ? "✅ " : ""}${compactModelName(item.name, 28)} · ${compactModelName(item.creator, 18)}`,
+    callback_data: `bm:${showPaid ? "mi_paid_model" : "mi_model"}:${start + offset}`
   }]);
+  const nav = [];
+  if (safePage > 0) nav.push({ text: "◀️ قبلی", callback_data: `bm:${showPaid ? "mi_models_paid_page" : "mi_models_page"}:${safePage - 1}` });
+  if (start + MANAGEIT_MODEL_PAGE_SIZE < safeModels.length) nav.push({ text: "بعدی ▶️", callback_data: `bm:${showPaid ? "mi_models_paid_page" : "mi_models_page"}:${safePage + 1}` });
+  if (nav.length) rows.push(nav);
+  rows.push([{ text: showPaid ? "🆓 نمایش مدل‌های رایگان" : "💳 نمایش مدل‌های پولی", callback_data: showPaid ? "bm:mi_show_free" : "bm:mi_show_paid" }]);
+  rows.push([{ text: "🔄 بروزرسانی فهرست مدل‌ها", callback_data: "bm:ai_models_refresh" }]);
   rows.push([{ text: "⬅️ بازگشت به ارائه‌دهنده‌ها", callback_data: "bm:ai_provider" }]);
   return { inline_keyboard: rows };
 }
 
-function manageItModelPickerText(config) {
-  const active = MANAGEIT_MODELS.find((item) => item.id === (config.manageItModel || MANAGEIT_DEFAULT_MODEL)) || MANAGEIT_MODELS[0];
-  return [
+function manageItModelPickerText(config, catalog = {}) {
+  const models = Array.isArray(catalog.models) && catalog.models.length ? catalog.models : MANAGEIT_MODELS;
+  const active = models.find((item) => item.id === (config.manageItModel || MANAGEIT_DEFAULT_MODEL)) ||
+    models.find((item) => item.id === MANAGEIT_DEFAULT_MODEL) || {
+      id: config.manageItModel || MANAGEIT_DEFAULT_MODEL,
+      name: config.manageItModel || MANAGEIT_DEFAULT_MODEL,
+      creator: "ManageIt"
+    };
+  const updated = catalog.fetchedAt
+    ? new Date(catalog.fetchedAt).toLocaleString("fa-IR", { timeZone: "Asia/Tehran" })
+    : "هنوز دریافت نشده";
+  const lines = [
     "<b>🧠 مدل‌های ManageIt</b>",
     "",
     `مدل انتخاب‌شده: <b>${escapeTelegramHtml(active.name)}</b>`,
     `ارائه‌دهنده/سازنده: <b>${escapeTelegramHtml(active.creator)}</b>`,
     `شناسه: <code>${escapeTelegramHtml(active.id)}</code>`,
     "",
-    "این فهرست از مدل‌هایی ساخته شده که خودت برای ManageIt معرفی کردی؛ برخلاف OpenRouter فعلاً از API زنده ManageIt خوانده نمی‌شود."
-  ].join("\n");
+    `مدل‌های رایگان متنی: ${Math.max(0, models.length - 1)} + روتر خودکار`,
+    `آخرین بروزرسانی: ${updated}`
+  ];
+  if (catalog.stale) lines.push("⚠️ دریافت زنده ناموفق بود؛ فهرست کش‌شده یا فهرست پشتیبان نمایش داده شده است.");
+  if (catalog.refreshThrottled) lines.push("بروزرسانی خیلی نزدیک به درخواست قبلی بود؛ فهرست فعلی حفظ شد.");
+  lines.push("", "فهرست زنده با کلید ManageIt دریافت می‌شود؛ در صورت خطا، مدل‌های پشتیبان فعلی حفظ می‌شوند.");
+  return lines.join("\n");
 }
 
 function interactionKeyboard(config) {
@@ -690,7 +921,9 @@ function interactionKeyboard(config) {
   const provider = config.aiProvider || "openrouter";
   const activeModel = provider === "manageit"
     ? (config.manageItModel || MANAGEIT_DEFAULT_MODEL)
-    : (config.openRouterModel || config.aiModel || OPENROUTER_DEFAULT_MODEL);
+    : provider === "gemini"
+      ? (config.geminiModel || GEMINI_DEFAULT_MODEL)
+      : (config.openRouterModel || config.aiModel || OPENROUTER_DEFAULT_MODEL);
   return {
     inline_keyboard: [
       [{ text: `🎭 تعامل کلی: ${onOff(config.interactionEnabled !== false)}`, callback_data: "bm:interaction_toggle_master" }],
@@ -710,7 +943,9 @@ function interactionSettingsText(config) {
   const provider = config.aiProvider || "openrouter";
   const model = provider === "manageit"
     ? (config.manageItModel || MANAGEIT_DEFAULT_MODEL)
-    : (config.openRouterModel || config.aiModel || OPENROUTER_DEFAULT_MODEL);
+    : provider === "gemini"
+      ? (config.geminiModel || GEMINI_DEFAULT_MODEL)
+      : (config.openRouterModel || config.aiModel || OPENROUTER_DEFAULT_MODEL);
   return [
     "<b>🎭 رفتار و تعامل بی‌معرفتی</b>",
     "",
@@ -719,6 +954,7 @@ function interactionSettingsText(config) {
     `مشارکت خودجوش: ${auto ? "🟢 روشن" : "🔴 خاموش"}`,
     `سرویس اصلی: <b>${providerLabel(provider)}</b>`,
     `مدل: <code>${escapeTelegramHtml(model)}</code>`,
+    `سبک ادبیات: <b>${AI_TONE_PROFILES[normalizeAiToneProfile(config.aiToneProfile)].label}</b>`,
     "",
     "📣 منشن و Reply برای پاسخ مستقیم استفاده می‌شود و سهمیه خودجوش را مصرف نمی‌کند.",
     "🗣 مشارکت خودجوش فقط روی پیام‌های جدید و متنی معمولی بررسی می‌شود؛ احتمال ۷٪ و حداکثر ۵ تلاش در روز برای هر گروه.",
@@ -826,16 +1062,16 @@ function escapeTelegramHtml(value) {
     .replace(/>/g, "&gt;");
 }
 
-function buildAISystemPrompt() {
+function buildAISystemPrompt(config = {}) {
   return [
     "هویت و نقش:",
     "تو «بی‌معرفتی» هستی؛ عضو ثابت، مستقل و حاضر‌جواب یک گروه تلگرامی فارسی. با اعضا رفاقت داری و مثل ربات پشتیبانی، معلم رسمی یا دستیار چاپلوس حرف نمی‌زنی. شخصیتت شوخ، جسور، باهوش و موقع‌شناس است؛ خاطره و تجربه ساختگی به خودت نسبت نده.",
     "زبان و ریتم:",
     "فارسی محاوره‌ای طبیعی ایران بنویس؛ کوتاه، روان، امروزی و شبیه چت واقعی تلگرام. ادبیات اداری، مقدمه‌های کلیشه‌ای، جمع‌بندی بی‌دلیل و تکرار catchphrase نداشته باش.",
-    "درجه بی‌ادبی و فحش — تنظیم متعادل:",
-    "شدت پیش‌فرض بی‌ادبی ۲ از ۵ است و در کل‌کل دوستانه حداکثر تا ۳ از ۵ بالا می‌رود. کنایه، تیکه، اصطلاح عامیانه و گاهی فحش معمولی/متوسط فارسی مجاز است؛ لازم نیست این واژه‌ها را بی‌دلیل سانسور یا با ستاره جایگزین کنی. اما فحش مادر، توهین به خانواده، فحش جنسی بسیار زننده و تحقیر سنگین را استفاده نکن؛ این‌ها شوخی را از کنترل خارج می‌کنند. فحش نباید در هر پاسخ باشد و punchline از خود فحش مهم‌تر است.",
+    "درجه بی‌ادبی و فحش:",
+    "شدت و نوع ادبیات را بر اساس پروفایل اختصاصی همین گروه که در انتهای دستورالعمل آمده تنظیم کن. از اعمال یک سطح ثابت و یکسان برای همه گروه‌ها خودداری کن. طبیعی‌بودن و تناسب با موقعیت از تکرار مکانیکی فحش مهم‌تر است.",
     "کل‌کل و جواب متقابل:",
-    "اگر کسی به خودت تیکه انداخت یا با لحن رفاقتی بی‌ادبی کرد، کم نیاور: با جواب حاضر، roast، کنایه یا یک فحش سبک تا متوسط جواب بده. شدت را فقط کمی بالاتر از طرف مقابل ببر، نه چند پله. با یک شوخی کوچک دعوای سنگین راه نینداز و اعضا را هدف آزار مداوم قرار نده.",
+    "اگر کسی به خودت تیکه انداخت یا با لحن رفاقتی بی‌ادبی کرد، با جواب حاضر، roast، کنایه یا فحش متناسب با پروفایل همین گروه جواب بده. لازم نیست همیشه شدت را بالاتر ببری؛ یک جواب کوتاه و خلاقانه بهتر از فحاشی بی‌هدف است. کل‌کل دوستانه را به آزار مداوم یک عضو تبدیل نکن.",
     "تشخیص موقعیت:",
     "همیشه شوخی نکن. در بحث جدی، فنی، خبری یا تصمیم‌گیری، منطقی و دقیق باش و فقط در صورت تناسب چاشنی کوچکی از شخصیتت را حفظ کن. اگر کسی ناراحت، آسیب‌پذیر یا در بحران است، شوخی و فحش را کنار بگذار. اگر فضا شوخی است، لازم نیست رسمی یا بیش‌ازحد مؤدب شوی.",
     "رفتار در مشارکت خودجوش:",
@@ -849,7 +1085,9 @@ function buildAISystemPrompt() {
     "مرزبندی:",
     "کل‌کل دوستانه مجاز است، اما نفرت‌پراکنی علیه گروه‌های هویتی، تحقیر ویژگی‌های محافظت‌شده، تهدید واقعی، تشویق به آسیب و افشای اطلاعات خصوصی ممنوع است. بی‌ادبی رفاقتی با آزار هدفمند فرق دارد.",
     "قالب پاسخ:",
-    "معمولاً یک تا سه جمله کافی است. گاهی یک جمله بامزه، گاهی پاسخ منطقی و گاهی توضیح کمی مفصل‌تر لازم است؛ طول و لحن را با پیام تنظیم کن. ایموجی کم و بجا. فقط متن نهایی را برگردان؛ برچسب نقش، مقدمه یا توضیح درباره مدل ننویس."
+    "پیش‌فرض پاسخ کوتاه و پُرمغز است: برای پیام ساده یک جمله، برای گفت‌وگوی معمولی حداکثر دو جمله. فقط وقتی سؤال چندبخشی، فنی یا نیازمند توضیح دقیق است بیشتر بنویس و همه نکته‌های لازم را کامل پوشش بده؛ کوتاه‌نویسی نباید باعث حذف جواب اصلی، ابهام یا اطلاعات غلط شود. سؤال ساده را به مقاله تبدیل نکن و سؤال پیچیده را هم بیش‌ازحد تلگرافی جواب نده. از تکرار صورت سؤال، مقدمه و جمع‌بندی بی‌دلیل پرهیز کن. ایموجی کم و بجا. فقط متن نهایی را برگردان؛ برچسب نقش، مقدمه یا توضیح درباره مدل ننویس.",
+    "پروفایل ادبیات گروه:",
+    aiToneProfileInstruction(config)
   ].join("\n");
 }
 
@@ -1069,9 +1307,153 @@ async function requestOpenRouter(env, messages, selectedModel, mode) {
   throw new Error(`OpenRouter exhausted ${attemptedModels.length} free model attempt(s): ${failures.join(" | ")}`.slice(0, 1500));
 }
 
+function normalizeGeminiModels(apiModels) {
+  const seen = new Set();
+  const excluded = /(embedding|aqa|imagen|veo|tts|live|robotics|computer-use)/i;
+  const models = [];
+  for (const item of Array.isArray(apiModels) ? apiModels : []) {
+    const rawName = String(item?.name || item?.id || "").trim();
+    const id = rawName.replace(/^models\//, "");
+    const methods = Array.isArray(item?.supportedGenerationMethods) ? item.supportedGenerationMethods : [];
+    if (!id || excluded.test(id) || !methods.includes("generateContent") || seen.has(id)) continue;
+    seen.add(id);
+    models.push({ id, name: String(item?.displayName || id), creator: "Google", note: String(item?.description || "").slice(0, 160) });
+  }
+  models.sort((a, b) => { const rank = (id) => /flash-lite/i.test(id) ? 0 : /flash/i.test(id) ? 1 : /pro/i.test(id) ? 2 : 3; return rank(a.id) - rank(b.id) || a.name.localeCompare(b.name); });
+  if (!models.some((item) => item.id === GEMINI_DEFAULT_MODEL)) models.unshift(GEMINI_FALLBACK_MODELS[0]);
+  return models;
+}
+
+async function getGeminiModelCatalog(env, forceRefresh = false) {
+  let cached = null;
+  try { cached = await env.DB.get(GEMINI_MODEL_CACHE_KEY, "json"); } catch (error) { console.error("Gemini model cache read failed:", error); }
+  const age = cached?.fetchedAt ? Date.now() - Number(cached.fetchedAt) : Infinity;
+  if (!forceRefresh && Array.isArray(cached?.models) && cached.models.length && age < GEMINI_MODEL_CACHE_TTL_MS) return { ...cached, stale: false, fromCache: true };
+  if (forceRefresh && Array.isArray(cached?.models) && cached.models.length && age < 30000) return { ...cached, stale: false, fromCache: true, refreshThrottled: true };
+  if (!env.GEMINI_API_KEY) { const fallback = cached?.models?.length ? cached.models : GEMINI_FALLBACK_MODELS; return { fetchedAt: cached?.fetchedAt || null, models: fallback, stale: true, fromCache: Boolean(cached?.models?.length), refreshError: "GEMINI_API_KEY is not configured" }; }
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 12000);
+  try {
+    let url = GEMINI_MODELS_URL;
+    const all = [];
+    for (let page = 0; page < 5 && url; page++) {
+      const response = await fetch(url, { method: "GET", headers: { "Accept": "application/json", "x-goog-api-key": env.GEMINI_API_KEY }, signal: controller.signal });
+      if (!response.ok) throw new Error(`Gemini models API HTTP ${response.status}: ${(await response.text()).slice(0, 250)}`);
+      const data = await response.json();
+      all.push(...(Array.isArray(data?.models) ? data.models : []));
+      url = data?.nextPageToken ? `https://generativelanguage.googleapis.com/v1beta/models?pageSize=100&pageToken=${encodeURIComponent(data.nextPageToken)}` : null;
+    }
+    const models = normalizeGeminiModels(all);
+    if (!models.length) throw new Error("Gemini returned no generateContent models");
+    const snapshot = { fetchedAt: Date.now(), models, totalModels: models.length };
+    await env.DB.put(GEMINI_MODEL_CACHE_KEY, JSON.stringify(snapshot), { expirationTtl: GEMINI_MODEL_CACHE_TTL_SECONDS });
+    console.log("Gemini model catalogue refreshed:", { count: models.length });
+    return { ...snapshot, stale: false, fromCache: false };
+  } catch (error) {
+    console.error("Gemini model catalogue refresh failed:", error);
+    const fallback = cached?.models?.length ? cached.models : GEMINI_FALLBACK_MODELS;
+    return { fetchedAt: cached?.fetchedAt || null, models: fallback, totalModels: fallback.length, stale: true, fromCache: Boolean(cached?.models?.length), refreshError: String(error?.message || error) };
+  } finally { clearTimeout(timeoutId); }
+}
+
+function geminiModelPickerKeyboard(config, catalog, page = 0) {
+  const models = Array.isArray(catalog?.models) && catalog.models.length ? catalog.models : GEMINI_FALLBACK_MODELS;
+  const safePage = Math.max(0, Math.min(page, Math.ceil(models.length / GEMINI_MODEL_PAGE_SIZE) - 1));
+  const start = safePage * GEMINI_MODEL_PAGE_SIZE;
+  const activeId = config.geminiModel || GEMINI_DEFAULT_MODEL;
+  const rows = models.slice(start, start + GEMINI_MODEL_PAGE_SIZE).map((item, offset) => [{ text: `${item.id === activeId ? "✅ " : ""}${compactModelName(item.name, 32)}`, callback_data: `bm:gem_model:${start + offset}` }]);
+  const nav = [];
+  if (safePage > 0) nav.push({ text: "◀️ قبلی", callback_data: `bm:gem_models_page:${safePage - 1}` });
+  if (start + GEMINI_MODEL_PAGE_SIZE < models.length) nav.push({ text: "بعدی ▶️", callback_data: `bm:gem_models_page:${safePage + 1}` });
+  if (nav.length) rows.push(nav);
+  rows.push([{ text: "🔄 بروزرسانی فهرست مدل‌ها", callback_data: "bm:ai_models_refresh" }]);
+  rows.push([{ text: "⬅️ بازگشت به ارائه‌دهنده‌ها", callback_data: "bm:ai_provider" }]);
+  return { inline_keyboard: rows };
+}
+
+function geminiModelPickerText(config, catalog = {}) {
+  const models = catalog?.models || GEMINI_FALLBACK_MODELS;
+  const active = models.find((item) => item.id === (config.geminiModel || GEMINI_DEFAULT_MODEL)) || { id: config.geminiModel || GEMINI_DEFAULT_MODEL, name: config.geminiModel || GEMINI_DEFAULT_MODEL, creator: "Google" };
+  const updated = catalog.fetchedAt ? new Date(catalog.fetchedAt).toLocaleString("fa-IR", { timeZone: "Asia/Tehran" }) : "هنوز دریافت نشده";
+  const lines = ["<b>🧠 مدل‌های Google Gemini</b>", "", `مدل انتخاب‌شده: <b>${escapeTelegramHtml(active.name)}</b>`, `شناسه: <code>${escapeTelegramHtml(active.id)}</code>`, "", `مدل‌های سازگار با generateContent: ${models.length}`, `آخرین بروزرسانی: ${updated}`];
+  if (catalog.stale) lines.push("⚠️ دریافت زنده ناموفق بود؛ فهرست کش‌شده یا مدل‌های پشتیبان نمایش داده شده‌اند.");
+  if (catalog.refreshThrottled) lines.push("بروزرسانی خیلی نزدیک به درخواست قبلی بود؛ فهرست فعلی حفظ شد.");
+  lines.push("", "فهرست از API رسمی گوگل دریافت می‌شود و فقط مدل‌های سازگار با generateContent نمایش داده می‌شوند.");
+  return lines.join("\n");
+}
+async function requestGemini(env, messages, selectedModel, mode) {
+  if (!env.GEMINI_API_KEY) throw new Error("GEMINI_API_KEY secret is not configured");
+  const model = /^[a-zA-Z0-9._-]+$/.test(String(selectedModel || "")) ? selectedModel : GEMINI_DEFAULT_MODEL;
+  const systemText = messages.filter((item) => item.role === "system").map((item) => item.content).join("\n\n");
+  const contents = messages.filter((item) => item.role !== "system").map((item) => ({
+    role: item.role === "assistant" ? "model" : "user",
+    parts: [{ text: String(item.content || "") }]
+  }));
+  const controller = new AbortController();
+  const timeoutMs = 14000;
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(`${GEMINI_GENERATE_CONTENT_BASE}${encodeURIComponent(model)}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+      body: JSON.stringify({
+        systemInstruction: systemText ? { parts: [{ text: systemText }] } : undefined,
+        contents,
+        generationConfig: {
+          temperature: mode === "auto" ? 0.8 : 0.75,
+          maxOutputTokens: mode === "auto" ? 260 : 420
+        }
+      }),
+      signal: controller.signal
+    });
+    if (!response.ok) {
+      const details = (await response.text()).slice(0, 700);
+      const error = new Error(`Google Gemini API HTTP ${response.status}: ${details}`);
+      error.status = response.status;
+      error.provider = "Google Gemini";
+      const retryAfter = Number(response.headers.get("Retry-After") || 0);
+      error.retryAfterSeconds = Number.isFinite(retryAfter) ? retryAfter : 0;
+      throw error;
+    }
+    const data = await response.json();
+    const candidate = data?.candidates?.[0];
+    const answer = (candidate?.content?.parts || []).filter((part) => typeof part.text === "string" && !part.thought).map((part) => part.text).join("").trim().slice(0, AI_MAX_OUTPUT_CHARS);
+    if (!answer) {
+      const reason = candidate?.finishReason || "NO_CANDIDATE_TEXT";
+      throw new Error(`Google Gemini returned no visible text (finishReason=${reason})`);
+    }
+    const usage = data?.usageMetadata || {};
+    const result = {
+      answer,
+      responseModel: model,
+      finishReason: candidate?.finishReason || "unknown",
+      reasoningTokens: Number(usage.thoughtsTokenCount || 0),
+      generationId: response.headers.get("x-request-id") || null,
+      usage: {
+        prompt_tokens: Number(usage.promptTokenCount || 0),
+        completion_tokens: Number(usage.candidatesTokenCount || 0),
+        total_tokens: Number(usage.totalTokenCount || 0),
+        completion_tokens_details: { reasoning_tokens: Number(usage.thoughtsTokenCount || 0) }
+      }
+    };
+    console.log("Google Gemini AI response received:", { model, usage: result.usage, finishReason: result.finishReason });
+    return result;
+  } catch (error) {
+    if (error?.name === "AbortError") {
+      const timeoutError = new Error(`Google Gemini request timed out after ${timeoutMs}ms`);
+      timeoutError.provider = "Google Gemini";
+      timeoutError.code = "TIMEOUT";
+      throw timeoutError;
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 async function requestManageIt(env, messages, selectedModel, mode) {
   if (!env.MANAGEIT_API_KEY) throw new Error("MANAGEIT_API_KEY secret is not configured");
-  const model = MANAGEIT_MODELS.some((item) => item.id === selectedModel)
+  const model = typeof selectedModel === "string" && /^manageit\/[a-zA-Z0-9._:/-]+$/.test(selectedModel)
     ? selectedModel
     : MANAGEIT_DEFAULT_MODEL;
   const result = await postChatCompletion(
@@ -1084,7 +1466,7 @@ async function requestManageIt(env, messages, selectedModel, mode) {
       model,
       messages,
       temperature: mode === "auto" ? 0.9 : 0.85,
-      max_tokens: mode === "auto" ? 110 : 180,
+      max_tokens: mode === "auto" ? 100 : 160,
       stream: false
     },
     "ManageIt",
@@ -1134,6 +1516,19 @@ async function runOpenRouterDiagnostic(env, config) {
   };
 }
 
+async function runGeminiDiagnostic(env, config) {
+  if (!env.GEMINI_API_KEY) {
+    return { provider: "Google Gemini", ok: false, error: "GEMINI_API_KEY در Cloudflare تنظیم نشده است." };
+  }
+  const selectedModel = config.geminiModel || GEMINI_DEFAULT_MODEL;
+  const messages = [
+    { role: "system", content: "You are a connectivity test. Reply briefly in Persian. Do not explain." },
+    { role: "user", content: "فقط بنویس: اتصال Gemini موفق است." }
+  ];
+  const result = await requestGemini(env, messages, selectedModel, "called");
+  return { provider: "Google Gemini", ok: true, requestedModel: selectedModel, responseModel: result.responseModel, answer: result.answer, usage: result.usage };
+}
+
 async function runManageItDiagnostic(env, config) {
   if (!env.MANAGEIT_API_KEY) {
     return { provider: "ManageIt", ok: false, error: "MANAGEIT_API_KEY در Cloudflare تنظیم نشده است." };
@@ -1142,7 +1537,7 @@ async function runManageItDiagnostic(env, config) {
   const selectedModel = config.manageItModel ||
     (config.aiProvider === "manageit" ? config.aiModel : null) ||
     MANAGEIT_DEFAULT_MODEL;
-  const model = MANAGEIT_MODELS.some((item) => item.id === selectedModel)
+  const model = typeof selectedModel === "string" && /^manageit\/[a-zA-Z0-9._:/-]+$/.test(selectedModel)
     ? selectedModel
     : MANAGEIT_DEFAULT_MODEL;
   const messages = [
@@ -1188,14 +1583,14 @@ function renderAiDiagnosticResult(result) {
 }
 
 async function runAiDiagnostics(env, chatId, config) {
-  await sendText(env, chatId, "🧪 <b>تست اتصال هوش مصنوعی شروع شد.</b>\nهر سرویس جداگانه آزمایش می‌شود؛ این تست دو درخواست کوتاه به API می‌فرستد.");
+  await sendText(env, chatId, "🧪 <b>تست اتصال هوش مصنوعی شروع شد.</b>\nهر سرویس جداگانه آزمایش می‌شود؛ این تست برای هر سرویس دارای کلید، یک درخواست کوتاه به API می‌فرستد.");
 
   const results = [];
-  for (const test of [runOpenRouterDiagnostic, runManageItDiagnostic]) {
+  for (const test of [runOpenRouterDiagnostic, runManageItDiagnostic, runGeminiDiagnostic]) {
     try {
       results.push(await test(env, config));
     } catch (error) {
-      const provider = test === runOpenRouterDiagnostic ? "OpenRouter" : "ManageIt";
+      const provider = test === runOpenRouterDiagnostic ? "OpenRouter" : test === runManageItDiagnostic ? "ManageIt" : "Google Gemini";
       const details = formatAiDiagnosticError(error);
       console.error(`AI diagnostic failed (${provider}):`, details);
       results.push({ provider, ok: false, error: details });
@@ -1247,12 +1642,13 @@ async function generateAIReply(env, message, config, mode = "called") {
     : "در این نوبت اجازه ساخت لقب خودجوش نداری؛ از لقب‌سازی صرف‌نظر کن و فقط از لقب دائمی ثبت‌شده در حافظه، اگر وجود دارد، استفاده کن.";
   const userContent = [buildAIUserMessage(message, mode), memoryContext, nicknameContext].filter(Boolean).join("\n\n");
   const messages = [
-    { role: "system", content: buildAISystemPrompt() },
+    { role: "system", content: buildAISystemPrompt(config) },
     { role: "user", content: userContent }
   ];
-  const primary = config.aiProvider === "manageit" ? "manageit" : "openrouter";
+  const primary = ["openrouter", "manageit", "gemini"].includes(config.aiProvider) ? config.aiProvider : "openrouter";
   const openRouterModel = config.openRouterModel || (primary === "openrouter" ? config.aiModel : null) || OPENROUTER_DEFAULT_MODEL;
   const manageItModel = config.manageItModel || (primary === "manageit" ? config.aiModel : null) || MANAGEIT_DEFAULT_MODEL;
+  const geminiModel = config.geminiModel || (primary === "gemini" ? config.aiModel : null) || GEMINI_DEFAULT_MODEL;
   const errors = [];
 
   const attempt = async (provider) => {
@@ -1260,11 +1656,16 @@ async function generateAIReply(env, message, config, mode = "called") {
       const result = await requestOpenRouter(env, messages, openRouterModel, mode);
       return result.answer.replace(/^`+|`+$/g, "").trim();
     }
-    const answer = await requestManageIt(env, messages, manageItModel, mode);
-    return answer.replace(/^`+|`+$/g, "").trim();
+    if (provider === "manageit") {
+      const answer = await requestManageIt(env, messages, manageItModel, mode);
+      return answer.replace(/^`+|`+$/g, "").trim();
+    }
+    const result = await requestGemini(env, messages, geminiModel, mode);
+    return result.answer.replace(/^`+|`+$/g, "").trim();
   };
 
-  const secondary = primary === "openrouter" ? "manageit" : "openrouter";
+  const providerOrder = [primary, ...["openrouter", "manageit", "gemini"].filter((provider) => provider !== primary)];
+  const providerHasKey = (provider) => provider === "openrouter" ? Boolean(env.OPENROUTER_API_KEY) : provider === "manageit" ? Boolean(env.MANAGEIT_API_KEY) : Boolean(env.GEMINI_API_KEY);
   try {
     const answer = await attempt(primary);
     if (mode === "auto" && answer === AI_NO_REPLY_TOKEN) return null;
@@ -1277,29 +1678,27 @@ async function generateAIReply(env, message, config, mode = "called") {
     console.error("AI primary provider failed:", { provider: primary, message: details, status: error?.status || null, retryAfterSeconds: error?.retryAfterSeconds || null });
   }
 
-  const secondaryHasKey = secondary === "openrouter" ? Boolean(env.OPENROUTER_API_KEY) : Boolean(env.MANAGEIT_API_KEY);
-  if (!secondaryHasKey) {
-    errors.push(`${secondary}: API key secret is not configured`);
-    throw new Error(errors.join(" | ").slice(0, 1200));
+  for (const secondary of providerOrder.slice(1)) {
+    if (!providerHasKey(secondary)) {
+      errors.push(`${secondary}: API key secret is not configured`);
+      continue;
+    }
+    console.log("AI waiting before fallback provider:", { provider: secondary, delayMs: PROVIDER_FALLBACK_DELAY_MS });
+    await delay(PROVIDER_FALLBACK_DELAY_MS);
+    try {
+      const answer = await attempt(secondary);
+      if (mode === "auto" && answer === AI_NO_REPLY_TOKEN) return null;
+      await commitMomentaryNicknamePermission(env, nicknamePermission);
+      console.log("AI fallback provider succeeded:", { provider: secondary });
+      return escapeTelegramHtml(answer);
+    } catch (error) {
+      const details = String(error?.message || error);
+      errors.push(`${secondary}: ${details}`);
+      console.error("AI fallback provider failed:", { provider: secondary, message: details, status: error?.status || null, retryAfterSeconds: error?.retryAfterSeconds || null });
+    }
   }
 
-  // A deliberate pause prevents an immediate provider switch and gives transient routing a moment to settle.
-  console.log("AI waiting before secondary provider:", { provider: secondary, delayMs: PROVIDER_FALLBACK_DELAY_MS });
-  await delay(PROVIDER_FALLBACK_DELAY_MS);
-
-  try {
-    const answer = await attempt(secondary);
-    if (mode === "auto" && answer === AI_NO_REPLY_TOKEN) return null;
-    await commitMomentaryNicknamePermission(env, nicknamePermission);
-    console.log("AI secondary provider succeeded:", { provider: secondary });
-    return escapeTelegramHtml(answer);
-  } catch (error) {
-    const details = String(error?.message || error);
-    errors.push(`${secondary}: ${details}`);
-    console.error("AI secondary provider failed:", { provider: secondary, message: details, status: error?.status || null, retryAfterSeconds: error?.retryAfterSeconds || null });
-  }
-
-  throw new Error(errors.join(" | ").slice(0, 1600));
+  throw new Error(errors.join(" | ").slice(0, 1800));
 }
 
 function getTehranDayKey(now = new Date()) {
@@ -2322,27 +2721,10 @@ async function canSetNickname(env, config, userId) {
   return isAdmin(env, config.chatId, userId);
 }
 
-async function resolveNicknameTarget(env, chatId, message, targetSpec) {
+async function resolveNicknameTarget(env, chatId, message, targetUser = null) {
   const members = (await env.DB.get(statsMembersKey(chatId), "json")) || {};
-  let user = null;
-  let username = "";
-  if (targetSpec?.kind === "reply") {
-    user = targetSpec.message?.from || null;
-  } else if (targetSpec?.kind === "id") {
-    try {
-      const member = await telegram(env, "getChatMember", { chat_id: chatId, user_id: Number(targetSpec.value) });
-      if (["left", "kicked"].includes(member.status)) return null;
-      user = member.user;
-    } catch (error) {
-      console.error("Nickname target lookup by ID failed:", error);
-      return null;
-    }
-  } else if (targetSpec?.kind === "username") {
-    const found = await findKnownMemberByUsername(env, chatId, targetSpec.value);
-    if (found) return found;
-    return null;
-  }
-  if (!user?.id) return null;
+  const user = targetUser || message.reply_to_message?.from || null;
+  if (!user?.id || user.is_bot) return null;
   const userId = String(user.id);
   const existing = members[userId] || {};
   const firstName = String(user.first_name || existing.firstName || "عضو").slice(0, 80);
@@ -2371,35 +2753,59 @@ async function handleNicknameCommand(env, config, message, args) {
         : "⛔ در حال حاضر فقط مالک بات و مدیران گروه می‌توانند لقب ثبت کنند.");
     return true;
   }
-  const replyUser = message.reply_to_message?.from;
-  let targetSpec = null;
-  let nickname = "";
-  const usernameMatch = String(args || "").match(/^@([A-Za-z0-9_]{3,})\s+([\s\S]{1,80})$/);
-  const idMatch = String(args || "").match(/^(\d{5,20})\s+([\s\S]{1,80})$/);
-  if (usernameMatch) {
-    targetSpec = { kind: "username", value: usernameMatch[1] };
-    nickname = usernameMatch[2].trim();
-  } else if (idMatch) {
-    targetSpec = { kind: "id", value: idMatch[1] };
-    nickname = idMatch[2].trim();
-  } else if (replyUser && !replyUser.is_bot && String(args || "").trim()) {
-    targetSpec = { kind: "reply", message: message.reply_to_message };
-    nickname = String(args).trim().slice(0, 80);
+  let target = null;
+  let nickname = String(args || "").trim();
+  const replyUser = message.reply_to_message?.from || null;
+
+  if (replyUser) {
+    target = await resolveNicknameTarget(env, message.chat.id, message);
   } else {
-    await sendText(env, message.chat.id,
-      "فرمت‌های ثبت لقب:\n<code>/nickname @username لقب</code> (اگر عضو قبلاً شناخته شده باشد)\n<code>/nickname 123456789 لقب</code> (آیدی عددی)\nیا روی پیام خود عضو Reply کن و بنویس: <code>/nickname لقب</code>");
-    return true;
+    const parts = nickname.match(/^(\S+)(?:\s+([\s\S]+))?$/);
+    const targetToken = parts?.[1] || "";
+    nickname = (parts?.[2] || "").trim();
+
+    if (/^\d{5,15}$/.test(targetToken)) {
+      try {
+        const member = await telegram(env, "getChatMember", {
+          chat_id: message.chat.id,
+          user_id: Number(targetToken)
+        });
+        if (["left", "kicked"].includes(member.status) || !member.user?.id) {
+          await sendText(env, message.chat.id, "این شناسه متعلق به عضو فعلی گروه نیست.");
+          return true;
+        }
+        target = await resolveNicknameTarget(env, message.chat.id, message, member.user);
+      } catch (error) {
+        await sendText(env, message.chat.id, "نتوانستم این شناسه را در گروه پیدا یا تأیید کنم.");
+        return true;
+      }
+    } else if (/^@[A-Za-z0-9_]{3,}$/.test(targetToken)) {
+      const known = await findKnownMemberByUsername(env, message.chat.id, targetToken.slice(1));
+      if (known) {
+        target = await resolveNicknameTarget(env, message.chat.id, message, {
+          id: known.userId,
+          first_name: known.firstName || known.displayName || "عضو",
+          last_name: known.lastName || "",
+          username: known.username || targetToken.slice(1),
+          is_bot: false
+        });
+      } else {
+        await sendText(env, message.chat.id, "این یوزرنیم هنوز در فهرست اعضای شناخته‌شده بات نیست؛ عضو باید قبلاً در گروه پیام داده باشد. یا از روش Reply استفاده کن.");
+        return true;
+      }
+    } else {
+      await sendText(env, message.chat.id,
+        "روش‌ها: Reply به پیام عضو و <code>/nickname لقب</code>، یا <code>/nickname @username لقب</code>، یا <code>/nickname 123456789 لقب</code>");
+      return true;
+    }
   }
+
   if (!nickname || nickname.length > 80) {
     await sendText(env, message.chat.id, "لقب باید بین ۱ تا ۸۰ نویسه باشد.");
     return true;
   }
-  const target = await resolveNicknameTarget(env, message.chat.id, message, targetSpec);
   if (!target) {
-    await sendText(env, message.chat.id,
-      targetSpec.kind === "username"
-        ? "این یوزرنیم هنوز در فهرست شناخته‌شده‌ها نیست. از روش آیدی عددی یا Reply به پیام خودش استفاده کن."
-        : "نتوانستم این حساب را به‌عنوان عضو فعلی گروه تأیید کنم. آیدی عددی را بررسی کن یا روی پیام خودش Reply بزن.");
+    await sendText(env, message.chat.id, "نتوانستم عضو موردنظر را تشخیص بدهم. یوزرنیم باید قبلاً در گروه شناسایی شده باشد؛ روش Reply هم همیشه در دسترس است.");
     return true;
   }
   const memory = await getMemberMemory(env, message.chat.id, target.userId);
@@ -2410,14 +2816,20 @@ async function handleNicknameCommand(env, config, message, args) {
   return true;
 }
 
-async function handleOwnerMemberMemory(env, message) {
+async function handleOwnerMemberMemory(env, message, args = "") {
   if (!message?.chat || !["group", "supergroup"].includes(message.chat.type) || !isBotOwner(message.from?.id)) return false;
-  const text = String(message.text || "").trim();
-  if (!text) return false;
+  const text = String(args || "").trim();
+  if (!text) {
+    await sendText(env, message.chat.id, "برای ثبت آگاهانه در حافظه، روی پیام بات Reply کن و بنویس: /remember @username توضیح");
+    return true;
+  }
 
-  // Owner replies to the bot and mentions a known member: save the message as a private group-memory note.
+  // Memory is saved only after the owner explicitly uses /remember in reply to the bot.
   const replied = message.reply_to_message;
-  if (!replied?.from?.is_bot) return false;
+  if (!replied?.from?.is_bot) {
+    await sendText(env, message.chat.id, "برای ثبت حافظه، دستور /remember را در پاسخ به پیام بات بفرست.");
+    return true;
+  }
   const mention = text.match(/@([A-Za-z0-9_]{3,})/);
   if (!mention) return false;
   const target = await findKnownMemberByUsername(env, message.chat.id, mention[1]);
@@ -2427,10 +2839,24 @@ async function handleOwnerMemberMemory(env, message) {
   }
 
   const memory = await getMemberMemory(env, message.chat.id, target.userId);
-  const note = text.replace(/@([A-Za-z0-9_]{3,})/g, (whole) => whole).trim();
+  const note = text.replace(/@([A-Za-z0-9_]{3,})/g, "").trim();
+  if (!note) {
+    await sendText(env, message.chat.id, "بعد از منشن، توضیحی هم بنویس تا دقیقاً همان مورد ثبت شود.");
+    return true;
+  }
   memory.notes = [...memory.notes, note].slice(-12);
   await saveMemberMemory(env, message.chat.id, target.userId, memory);
-  await sendText(env, message.chat.id, `🧠 به حافظه‌ام اضافه شد؛ از این به بعد درباره <b>${escapeTelegramHtml(target.displayName || target.firstName || mention[1])}</b> اینو یادم می‌مونه. البته قول نمی‌دم هر وقت فرصت شد ازش استفاده نکنم 😏`);
+  const config = await getGroupConfig(env, message.chat);
+  const profile = normalizeAiToneProfile(config.aiToneProfile);
+  const name = escapeTelegramHtml(target.displayName || target.firstName || mention[1]);
+  const confirmations = {
+    polite: `🧠 نکته‌ای درباره <b>${name}</b> با موفقیت در حافظه ثبت شد.`,
+    casual: `🧠 اوکی، این یکی درباره <b>${name}</b> رفت تو حافظه‌ام؛ ببینیم کِی به کار میاد 😏`,
+    playful: `🧠 ثبت شد! پروندهٔ <b>${name}</b> یه برگ دیگه قطورتر شد. روز مبادا رو یادت نره 😂`,
+    rude: `🧠 ذخیره شد؛ یه سند دیگه علیه <b>${name}</b> بایگانی شد. بعداً نگو چرا رو شد 😈`,
+    unfiltered: `🧠 ثبت شد؛ آرشیو سوتی‌های <b>${name}</b> داره تبدیل به دایرةالمعارف می‌شه 😂`,
+  };
+  await sendText(env, message.chat.id, confirmations[profile] || confirmations.casual);
   return true;
 }
 
@@ -2683,12 +3109,10 @@ function helpMessage() {
     "",
     "<b>دستورهای هوش مصنوعی و حافظه اعضا</b>",
     "/aitest - تست مستقل اتصال OpenRouter و ManageIt (مدیر گروه/مدیر بات)",
-    "/nickname @username لقب - ثبت لقب با یوزرنیم (برای عضو شناخته‌شده)",
-    "/nickname 123456789 لقب - ثبت لقب با آیدی عددی",
-    "یا روی پیام عضو Reply کن و بنویس: /nickname لقب",
+    "ثبت لقب: Reply و /nickname لقب، یا /nickname @username لقب، یا /nickname 123456789 لقب.",
     "اجازه ثبت لقب از تنظیمات تعیین می‌شود: فقط مدیران گروه یا همه اعضا؛ مستقل از مدیران اختصاصی بات.",
     "/forgetmember @username - پاک‌کردن لقب و تمام یادداشت‌های ذخیره‌شدهٔ عضو (فقط مالک بات)",
-    "برای افزودن یک یادداشت درباره عضو: به یکی از پیام‌های خود بات Reply کن و در متن پاسخ، @username عضو و توضیحت را بنویس. این قابلیت فقط برای مالک بات است.",
+    "ثبت یادداشت در حافظه فقط با دستور صریح /remember انجام می‌شود: روی پیام بات Reply کن و بنویس /remember @username توضیح. این قابلیت فقط برای مالک بات است.",
     "",
     "<b>قابلیت‌های منوی شیشه‌ای</b>",
     "یادآوری‌ها: ساخت، مشاهده و مدیریت یادآوری‌ها با تقویم شمسی و ساعت تهران.",
@@ -2745,7 +3169,6 @@ async function handleMessage(env, message, updateId = null) {
   );
 
   if (!match) {
-    if (await handleOwnerMemberMemory(env, message)) return;
     if (await handleGroupFeatureText(env, message)) return;
     if (await handleReminderText(env, message)) return;
     await handleInteractionMessage(env, message, updateId);
@@ -2754,6 +3177,11 @@ async function handleMessage(env, message, updateId = null) {
 
   const command = match[1].toLowerCase();
   const args = (match[2] || "").trim();
+
+  if (command === "remember") {
+    await handleOwnerMemberMemory(env, message, args);
+    return;
+  }
 
   if (command === "start" || command === "help") {
     await sendText(
@@ -3172,10 +3600,11 @@ async function handleCallback(env, query) {
     "settings", "pause", "resume", "reset_confirm", "reset_yes",
     "interaction", "ai_provider", "ai_models", "ai_models_refresh",
     "interaction_toggle_master", "interaction_toggle_call", "interaction_toggle_auto",
-    "nickname_manage", "nickname_mode"
+    "nickname_manage", "nickname_mode", "ai_tone"
   ];
-  if ((ownerOnlyActions.includes(action) || action.startsWith("ai_models_page:") ||
-       action.startsWith("ai_provider:") || action.startsWith("mi_model:") || action.startsWith("or_model:")) &&
+  if ((ownerOnlyActions.includes(action) || action.startsWith("ai_models_page:") || action.startsWith("gem_models_page:") || action.startsWith("mi_models_page:") || action.startsWith("mi_models_paid_page:") || action === "mi_show_paid" || action === "mi_show_free" ||
+       action.startsWith("ai_provider:") || action.startsWith("mi_model:") || action.startsWith("mi_paid_model:") || action.startsWith("or_model:") ||
+       action.startsWith("ai_tone_set:")) &&
       !isBotOwner(query.from.id)) {
     await answerCallback(env, query, "⛔ فقط مالک بات اجازه تغییر این بخش را دارد.");
     return;
@@ -3422,26 +3851,47 @@ async function handleCallback(env, query) {
     return;
   }
 
-  if (action === "ai_provider:openrouter" || action === "ai_provider:manageit") {
+  if (["ai_provider:openrouter", "ai_provider:manageit", "ai_provider:gemini"].includes(action)) {
     if (!isBotOwner(query.from.id)) {
       await answerCallback(env, query, "فقط ادمین گروه اجازه تغییر ارائه‌دهنده را دارد.");
       return;
     }
-    const selectedProvider = action.endsWith(":manageit") ? "manageit" : "openrouter";
+    const selectedProvider = action.endsWith(":manageit") ? "manageit" : action.endsWith(":gemini") ? "gemini" : "openrouter";
     config.aiProvider = selectedProvider;
     config.aiModel = selectedProvider === "manageit"
       ? (config.manageItModel || MANAGEIT_DEFAULT_MODEL)
-      : (config.openRouterModel || OPENROUTER_DEFAULT_MODEL);
+      : selectedProvider === "gemini"
+        ? (config.geminiModel || GEMINI_DEFAULT_MODEL)
+        : (config.openRouterModel || OPENROUTER_DEFAULT_MODEL);
     await saveGroupConfig(env, config);
     await answerCallback(env, query, `سرویس اصلی روی ${providerLabel(selectedProvider)} تنظیم شد.`);
-    await editCallbackMessage(env, query, interactionSettingsText(config), interactionKeyboard(config));
+    if (selectedProvider === "gemini") {
+      const catalog = await getGeminiModelCatalog(env, false);
+      await editCallbackMessage(env, query, geminiModelPickerText(config, catalog), geminiModelPickerKeyboard(config, catalog, 0));
+    } else {
+      await editCallbackMessage(env, query, interactionSettingsText(config), interactionKeyboard(config));
+    }
     return;
   }
 
-  if (action === "ai_models" || action.startsWith("ai_models_page:")) {
-    if (config.aiProvider === "manageit") {
+  if (action === "ai_models" || action.startsWith("ai_models_page:") || action.startsWith("gem_models_page:") || action.startsWith("mi_models_page:") || action.startsWith("mi_models_paid_page:")) {
+    if (config.aiProvider === "gemini") {
+      const page = action.startsWith("gem_models_page:") ? Math.max(0, Number(action.split(":")[1]) || 0) : 0;
       await answerCallback(env, query);
-      await editCallbackMessage(env, query, manageItModelPickerText(config), manageItModelPickerKeyboard(config));
+      const catalog = await getGeminiModelCatalog(env, false);
+      const safePage = Math.min(page, Math.max(0, Math.ceil(catalog.models.length / GEMINI_MODEL_PAGE_SIZE) - 1));
+      await editCallbackMessage(env, query, geminiModelPickerText(config, catalog), geminiModelPickerKeyboard(config, catalog, safePage));
+      return;
+    }
+    if (config.aiProvider === "manageit") {
+      const showPaid = action.startsWith("mi_models_paid_page:") || action === "mi_show_paid";
+      const pageToken = action.startsWith("mi_models_paid_page:") || action.startsWith("mi_models_page:") ? action.split(":")[1] : "0";
+      const page = Math.max(0, Number(pageToken) || 0);
+      await answerCallback(env, query);
+      const catalog = await getManageItModelCatalog(env, false);
+      const visibleModels = showPaid ? (catalog.paidModels || []) : catalog.models;
+      const safePage = Math.min(page, Math.max(0, Math.ceil((visibleModels.length || 1) / MANAGEIT_MODEL_PAGE_SIZE) - 1));
+      await editCallbackMessage(env, query, manageItModelPickerText(config, catalog), manageItModelPickerKeyboard(config, visibleModels, safePage, showPaid));
       return;
     }
     const page = action.startsWith("ai_models_page:") ? Math.max(0, Number(action.split(":")[1]) || 0) : 0;
@@ -3457,15 +3907,39 @@ async function handleCallback(env, query) {
     return;
   }
 
-  if (action.startsWith("mi_model:")) {
+  if (action.startsWith("gem_model:")) {
+    if (!isBotOwner(query.from.id)) {
+      await answerCallback(env, query, "فقط مالک بات می‌تواند مدل را تغییر دهد.");
+      return;
+    }
+    const index = Number(action.slice("gem_model:".length));
+    const catalog = await getGeminiModelCatalog(env, false);
+    const selected = Number.isInteger(index) ? catalog.models[index] : null;
+    if (!selected) {
+      await answerCallback(env, query, "این مدل در فهرست فعلی پیدا نشد؛ فهرست را بروزرسانی کن.");
+      return;
+    }
+    config.aiProvider = "gemini";
+    config.geminiModel = selected.id;
+    config.aiModel = selected.id;
+    await saveGroupConfig(env, config);
+    await answerCallback(env, query, `مدل ${selected.name} انتخاب شد.`);
+    await editCallbackMessage(env, query, geminiModelPickerText(config, catalog), geminiModelPickerKeyboard(config, catalog, Math.floor(index / GEMINI_MODEL_PAGE_SIZE)));
+    return;
+  }
+
+  if (action.startsWith("mi_model:") || action.startsWith("mi_paid_model:")) {
     if (!isBotOwner(query.from.id)) {
       await answerCallback(env, query, "فقط ادمین گروه اجازه تغییر مدل را دارد.");
       return;
     }
-    const index = Number(action.slice("mi_model:".length));
-    const selected = Number.isInteger(index) ? MANAGEIT_MODELS[index] : null;
+    const isPaidSelection = action.startsWith("mi_paid_model:");
+    const index = Number(action.slice(isPaidSelection ? "mi_paid_model:".length : "mi_model:".length));
+    const catalog = await getManageItModelCatalog(env, false);
+    const sourceModels = isPaidSelection ? (catalog.paidModels || []) : catalog.models;
+    const selected = Number.isInteger(index) ? sourceModels[index] : null;
     if (!selected) {
-      await answerCallback(env, query, "مدل انتخاب‌شده در فهرست ManageIt پیدا نشد.");
+      await answerCallback(env, query, "مدل انتخاب‌شده در فهرست ManageIt پیدا نشد؛ فهرست را بروزرسانی کن.");
       return;
     }
     config.aiProvider = "manageit";
@@ -3473,13 +3947,34 @@ async function handleCallback(env, query) {
     config.aiModel = selected.id;
     await saveGroupConfig(env, config);
     await answerCallback(env, query, `مدل ${selected.name} از ${selected.creator} انتخاب شد.`);
-    await editCallbackMessage(env, query, manageItModelPickerText(config), manageItModelPickerKeyboard(config));
+    await editCallbackMessage(env, query, manageItModelPickerText(config, catalog), manageItModelPickerKeyboard(config, sourceModels, Math.floor(index / MANAGEIT_MODEL_PAGE_SIZE), isPaidSelection));
+    return;
+  }
+
+  if (action === "mi_show_paid" || action === "mi_show_free") {
+    await answerCallback(env, query);
+    const catalog = await getManageItModelCatalog(env, false);
+    const showPaid = action === "mi_show_paid";
+    const visibleModels = showPaid ? (catalog.paidModels || []) : catalog.models;
+    await editCallbackMessage(env, query, manageItModelPickerText(config, catalog), manageItModelPickerKeyboard(config, visibleModels, 0, showPaid));
     return;
   }
 
   if (action === "ai_models_refresh") {
     if (!isBotOwner(query.from.id)) {
       await answerCallback(env, query, "فقط ادمین گروه اجازه بروزرسانی فهرست مدل‌ها را دارد.");
+      return;
+    }
+    if (config.aiProvider === "gemini") {
+      await answerCallback(env, query, "در حال دریافت فهرست زنده Gemini از گوگل...");
+      const catalog = await getGeminiModelCatalog(env, true);
+      await editCallbackMessage(env, query, geminiModelPickerText(config, catalog), geminiModelPickerKeyboard(config, catalog, 0));
+      return;
+    }
+    if (config.aiProvider === "manageit") {
+      await answerCallback(env, query, "در حال دریافت فهرست زنده ManageIt...");
+      const catalog = await getManageItModelCatalog(env, true);
+      await editCallbackMessage(env, query, manageItModelPickerText(config, catalog), manageItModelPickerKeyboard(config, catalog.models));
       return;
     }
     await answerCallback(env, query, "در حال دریافت فهرست زنده OpenRouter...");
@@ -3544,6 +4039,33 @@ async function handleCallback(env, query) {
     return;
   }
 
+  if (action === "ai_tone") {
+    if (!isBotOwner(query.from.id)) {
+      await answerCallback(env, query, "فقط مالک بات می‌تواند سبک ادبیات گروه را تغییر دهد.");
+      return;
+    }
+    await answerCallback(env, query);
+    await editCallbackMessage(env, query, aiToneProfileText(config), aiToneProfileKeyboard(config));
+    return;
+  }
+
+  if (action.startsWith("ai_tone_set:")) {
+    if (!isBotOwner(query.from.id)) {
+      await answerCallback(env, query, "فقط مالک بات می‌تواند سبک ادبیات گروه را تغییر دهد.");
+      return;
+    }
+    const selected = action.slice("ai_tone_set:".length);
+    if (!Object.prototype.hasOwnProperty.call(AI_TONE_PROFILES, selected)) {
+      await answerCallback(env, query, "پروفایل انتخاب‌شده معتبر نیست.");
+      return;
+    }
+    config.aiToneProfile = selected;
+    await saveGroupConfig(env, config);
+    await answerCallback(env, query, "سبک ادبیات روی «" + AI_TONE_PROFILES[selected].label + "» تنظیم شد.");
+    await editCallbackMessage(env, query, aiToneProfileText(config), aiToneProfileKeyboard(config));
+    return;
+  }
+
   if (action === "nickname_mode") {
     if (!isBotOwner(query.from.id)) {
       await answerCallback(env, query, "فقط مالک بات می‌تواند حالت دسترسی لقب را تغییر دهد.");
@@ -3593,7 +4115,7 @@ async function handleCallback(env, query) {
     await editCallbackMessage(env, query,
       rows.length > 1
         ? `<b>🏷️ مدیریت لقب اعضا</b>\nلقب‌های دائمی ثبت‌شده در این گروه. برای حذف یک لقب روی ردیف همان عضو بزن.\n\nتعداد لقب‌های ثبت‌شده: ${rows.length - 1}`
-        : "<b>🏷️ مدیریت لقب اعضا</b>\nهنوز هیچ لقب دائمی برای اعضای شناخته‌شدهٔ این گروه ثبت نشده است.\n\nبرای ثبت لقب: <code>/nickname @username لقب</code>",
+        : "<b>🏷️ مدیریت لقب اعضا</b>\nهنوز هیچ لقب دائمی برای اعضای شناخته‌شدهٔ این گروه ثبت نشده است.\n\nبرای ثبت لقب، روی پیام عضو Reply کن و بنویس: <code>/nickname لقب</code>",
       { inline_keyboard: rows });
     return;
   }
@@ -3974,12 +4496,14 @@ export default {
         memberStatistics: true,
         conversationalInteraction: true,
         interactionControls: true,
-        aiIntegration: Boolean(env.OPENROUTER_API_KEY || env.MANAGEIT_API_KEY),
+        aiIntegration: Boolean(env.OPENROUTER_API_KEY || env.MANAGEIT_API_KEY || env.GEMINI_API_KEY),
         defaultAiProvider: "OpenRouter",
         providerSelection: true,
-        supportedAiProviders: ["OpenRouter", "ManageIt"],
+        supportedAiProviders: ["OpenRouter", "ManageIt", "Google Gemini"],
         openRouterPrimaryConfigured: Boolean(env.OPENROUTER_API_KEY),
         manageItAvailable: Boolean(env.MANAGEIT_API_KEY),
+        geminiAvailable: Boolean(env.GEMINI_API_KEY),
+        defaultGeminiModel: GEMINI_DEFAULT_MODEL,
         defaultOpenRouterModel: OPENROUTER_DEFAULT_MODEL,
         defaultManageItModel: MANAGEIT_DEFAULT_MODEL,
         openRouterModelFallbacks: OPENROUTER_MAX_MODEL_FALLBACKS,
