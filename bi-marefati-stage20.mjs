@@ -780,8 +780,8 @@ function normalizeManageItModels(apiModels) {
     const rawCreator = String(model?.owned_by || model?.creator || model?.provider || "").trim();
     target.push({
       id,
-      name: String(model?.name || model?.display_name || id.replace(/^manageit\\//, "")),
-      creator: rawCreator || creatorLabelFromModelId(id.replace(/^manageit\\//, "")),
+      name: String(model?.name || model?.display_name || id.slice("manageit/".length)),
+      creator: rawCreator || creatorLabelFromModelId(id.slice("manageit/".length)),
       note: String(model?.description || model?.context_length || "").slice(0, 180)
     });
     if (free.length + paid.length >= 1000) break;
