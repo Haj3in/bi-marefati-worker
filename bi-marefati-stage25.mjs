@@ -4104,7 +4104,7 @@ export default {
       return Response.json({
         status: "online",
         bot: "bi-marefati",
-        stage: 24,
+        stage: 25,
         ownerAccessControl: true,
         perMemberMemory: true,
         ownerNicknameManagement: true,
