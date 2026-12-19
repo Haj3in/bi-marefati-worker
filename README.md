@@ -1,14 +1,14 @@
-# بی‌معرفتی | راهنمای نصب و توسعه Stage 34
+# بی‌معرفتی | راهنمای نصب و توسعه Stage 35
 
 بات تلگرامی چندمنظوره برای گروه‌ها با شخصیت هوش مصنوعی قابل‌تنظیم، مشارکت خودجوش هوشمند، ابزارهای مدیریتی، شمارنده، یادآوری، تولد و مناسبت.
 
-> این مخزن عمومی است. هر نصب باید از **توکن تلگرام، شناسهٔ مالک، KV namespace و کلیدهای API خودش** استفاده کند. هیچ‌کدام از اطلاعات نصب شخصی توسعه‌دهنده داخل Stage 34 قرار داده نشده‌اند.
+> این مخزن عمومی است. هر نصب باید از **توکن تلگرام، شناسهٔ مالک، KV namespace و کلیدهای API خودش** استفاده کند. هیچ‌کدام از اطلاعات نصب شخصی توسعه‌دهنده داخل سورس عمومی قرار داده نشده‌اند.
 
 ## فایل‌ها و لینک‌ها
 
 - مخزن GitHub: https://github.com/Haj3in/bi-marefati-worker
-- فایل کامل Worker برای کپی‌کردن: [bi-marefati-stage34.mjs](https://github.com/Haj3in/bi-marefati-worker/blob/main/bi-marefati-stage34.mjs)
-- نسخهٔ خام فایل برای انتخاب و کپی مستقیم: [Raw JavaScript](https://raw.githubusercontent.com/Haj3in/bi-marefati-worker/main/bi-marefati-stage34.mjs)
+- فایل کامل Worker برای کپی‌کردن: [bi-marefati-stage35.mjs](https://github.com/Haj3in/bi-marefati-worker/blob/stage35-ai-queue/bi-marefati-stage35.mjs)
+- نسخهٔ خام فایل برای انتخاب و کپی مستقیم: [Raw JavaScript](https://raw.githubusercontent.com/Haj3in/bi-marefati-worker/stage35-ai-queue/bi-marefati-stage35.mjs)
 - ساخت ربات تلگرام: https://t.me/BotFather
 - پنل Cloudflare: https://dash.cloudflare.com/
 - مستندات Telegram Bot API: https://core.telegram.org/bots/api
@@ -125,7 +125,7 @@ Token را در GitHub، کد Worker، گروه تلگرام یا پیام عم�
 ۳. یک Worker جدید بساز؛ برای شروع می‌توانی گزینهٔ **Hello World** را انتخاب کنی.  
 ۴. نامی مثل `bi-marefati-yourname` برای Worker انتخاب و Deploy کن.  
 ۵. پس از ساخته‌شدن Worker، وارد صفحهٔ آن شو و گزینهٔ **Edit code** را باز کن.  
-۶. فایل [Stage 34](https://raw.githubusercontent.com/Haj3in/bi-marefati-worker/main/bi-marefati-stage34.mjs) را باز کن، همهٔ کد را انتخاب و کپی کن.  
+۶. فایل [Stage 34](https://raw.githubusercontent.com/Haj3in/bi-marefati-worker/stage35-ai-queue/bi-marefati-stage35.mjs) را باز کن، همهٔ کد را انتخاب و کپی کن.  
 ۷. کد پیش‌فرض داخل Cloudflare را کامل پاک کن، کد Stage 34 را Paste کن و **Deploy** بزن.
 
 در پایان، Cloudflare یک آدرس شبیه این به Worker می‌دهد:
@@ -487,7 +487,7 @@ New groups default to Economy mode. It reduces unnecessary reads and writes but 
 
 1. Create a Telegram bot with BotFather.
 2. Create a Cloudflare Worker.
-3. Copy the [Stage 34 Worker source](https://raw.githubusercontent.com/Haj3in/bi-marefati-worker/main/bi-marefati-stage34.mjs) into the Worker and deploy.
+3. Copy the [Stage 35 Worker source](https://raw.githubusercontent.com/Haj3in/bi-marefati-worker/stage35-ai-queue/bi-marefati-stage35.mjs) into the Worker and deploy.
 4. Create a Cloudflare KV namespace and bind it with the exact variable name **DB**.
 5. Add required settings under **Variables and Secrets**: BOT_TOKEN (Secret), WEBHOOK_SECRET (Secret), BOT_OWNER_ID (numeric Telegram owner ID), and at least one optional AI provider Secret: OPENROUTER_API_KEY, GEMINI_API_KEY, or MANAGEIT_API_KEY.
 6. Add the Cron Trigger expression:
@@ -508,6 +508,31 @@ Remove-Variable secret
 8. Add the bot to your group as an Administrator, ask a human administrator to send /bind, then use /menu.
 
 For AI replies, add at least one provider API key. Select the provider and model from the Behavior & Interaction menu. Use /aitest to test the connection.
+
+
+## Stage 35: AI request queue and controlled concurrency
+
+Stage 35 moves only AI generation jobs (direct mentions/replies, eligible spontaneous replies, and scheduled conversation starters) to **Cloudflare Queues**. Telegram commands, callback menus, reactions, reminders, birthdays, and other immediate group features remain on their existing paths.
+
+- The webhook validates and routes the message, then publishes a compact JSON job to the queue instead of waiting for the AI provider.
+- The consumer processes jobs from the same group sequentially within each delivered batch; different groups can progress in parallel.
+- Provider gates limit simultaneous upstream calls within a consumer invocation: OpenRouter 2, ManageIt 1, Gemini 1. The dashboard consumer must be configured with **Maximum consumer invocations = 1** for the global cap assumed by this first version.
+- Direct AI replies are prioritized over spontaneous replies when both are present in the same delivered batch.
+- The producer and consumer use short-lived isolate memory for best-effort duplicate suppression. **This is not exactly-once processing** and it adds no per-job KV writes. If duplicate replies appear across isolates/restarts, or stronger per-group ordering is required, a later stage should add Durable Objects.
+- Cloudflare Queues does not guarantee message delivery order. This version sorts messages by Telegram update/message ID inside each batch only; cross-batch ordering is not guaranteed.
+- If the producer binding is absent, Stage 35 falls back to the existing inline AI path so the Worker remains usable during setup. Once the binding is configured, make sure the Queue consumer is also attached; otherwise queued jobs will wait in the Queue.
+
+### Cloudflare Queue setup
+
+1. Open **Workers & Pages → Queues** and create a queue named `bi-marefati-ai`.
+2. Open the Worker → **Settings → Bindings → Add → Queue**, add a **Producer** binding with the variable name `AI_QUEUE`, and select `bi-marefati-ai`. Save and deploy the Worker.
+3. Open **Queues → bi-marefati-ai → Settings → Consumer → Edit Consumer** and attach the same Worker as the **consumer**.
+4. Set `Maximum batch size = 5`, `Maximum batch timeout = 1 second`, `Maximum consumer invocations = 1`, and `Maximum retries = 3`. Save the consumer.
+5. Open the Worker’s `/health` URL and confirm `aiQueueProducerBinding: true` and `aiQueueMode: "queued"`. This confirms the producer binding exists; also verify the Queue page shows the Worker attached as consumer.
+
+Cloudflare's current Free plan includes **10,000 Queue operations per day**. A message up to 64 KB typically consumes three operations on successful delivery (write, read, delete), so the rough theoretical ceiling is about 3,333 successfully processed AI jobs/day before retries and other usage. Retries add read operations. Free-plan queue messages are retained for 24 hours. Queue operations are separate from KV and AI tokens; Worker consumer invocations and CPU are still used. See [Queues pricing](https://developers.cloudflare.com/queues/platform/pricing/), [batching and retries](https://developers.cloudflare.com/queues/configuration/batching-retries/), and [consumer concurrency](https://developers.cloudflare.com/queues/configuration/consumer-concurrency/).
+
+No KV key is created for each queued job, and queueing itself does not trigger an extra AI generation. It buffers the same AI call that Stage 34 would otherwise make inline. Provider limits and model costs still apply.
 
 ## Commands
 
