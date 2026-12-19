@@ -515,6 +515,10 @@ const OPENROUTER_MODEL_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const OPENROUTER_MODEL_CACHE_TTL_SECONDS = 24 * 60 * 60;
 const OPENROUTER_MODEL_PAGE_SIZE = 8;
 const MANAGEIT_CHAT_COMPLETIONS_URL = "https://ai.manageit.dev/api/v1/chat/completions";
+const MANAGEIT_MODELS_URL = "https://ai.manageit.dev/api/v1/models";
+const MANAGEIT_MODEL_CACHE_KEY = "manageit:free-model-catalog:v1";
+const MANAGEIT_MODEL_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const MANAGEIT_MODEL_CACHE_TTL_SECONDS = 24 * 60 * 60;
 const MANAGEIT_DEFAULT_MODEL = "manageit/auto:free";
 const PROVIDER_FALLBACK_DELAY_MS = 2200;
 const OPENROUTER_REQUEST_TIMEOUT_MS = 14000;
@@ -754,27 +758,127 @@ function providerPickerText(config) {
   ].join("\n");
 }
 
-function manageItModelPickerKeyboard(config) {
+function normalizeManageItModels(apiModels) {
+  const excluded = /(embed(?:ding)?|rerank|transcri|text-to-speech|moderation|classifier)/i;
+  const seen = new Set([MANAGEIT_DEFAULT_MODEL]);
+  const result = [MANAGEIT_MODELS[0]];
+  for (const model of Array.isArray(apiModels) ? apiModels : []) {
+    let id = String(model?.id || model?.model || "").trim();
+    if (!id) continue;
+    if (!id.startsWith("manageit/")) id = `manageit/${id}`;
+    if (!id.endsWith(":free") || excluded.test(id) || seen.has(id)) continue;
+    seen.add(id);
+    const rawCreator = String(model?.owned_by || model?.creator || model?.provider || "").trim();
+    result.push({
+      id,
+      name: String(model?.name || model?.display_name || id.replace(/^manageit\//, "")),
+      creator: rawCreator || creatorLabelFromModelId(id.replace(/^manageit\//, "")),
+      note: String(model?.description || model?.context_length || "").slice(0, 180)
+    });
+    if (result.length >= 300) break;
+  }
+  return result;
+}
+
+async function getManageItModelCatalog(env, forceRefresh = false) {
+  let cached = null;
+  try {
+    cached = await env.DB.get(MANAGEIT_MODEL_CACHE_KEY, "json");
+  } catch (error) {
+    console.error("ManageIt model cache read failed:", error);
+  }
+  const cacheAge = cached?.fetchedAt ? Date.now() - Number(cached.fetchedAt) : Infinity;
+  if (!forceRefresh && Array.isArray(cached?.models) && cached.models.length && cacheAge < MANAGEIT_MODEL_CACHE_TTL_MS) {
+    return { ...cached, stale: false, fromCache: true };
+  }
+  if (forceRefresh && Array.isArray(cached?.models) && cached.models.length && cacheAge < 30000) {
+    return { ...cached, stale: false, fromCache: true, refreshThrottled: true };
+  }
+  if (!env.MANAGEIT_API_KEY) {
+    const fallback = Array.isArray(cached?.models) && cached.models.length ? cached.models : MANAGEIT_MODELS;
+    return {
+      fetchedAt: cached?.fetchedAt || null,
+      models: fallback,
+      stale: true,
+      fromCache: Boolean(cached?.models?.length),
+      refreshError: "MANAGEIT_API_KEY is not configured"
+    };
+  }
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 12000);
+  try {
+    const response = await fetch(MANAGEIT_MODELS_URL, {
+      method: "GET",
+      headers: { "Accept": "application/json", "Authorization": `Bearer ${env.MANAGEIT_API_KEY}` },
+      signal: controller.signal
+    });
+    if (!response.ok) {
+      const details = (await response.text()).slice(0, 250);
+      throw new Error(`ManageIt models API HTTP ${response.status}: ${details}`);
+    }
+    const data = await response.json();
+    const apiModels = Array.isArray(data) ? data : (data?.data || data?.models || data?.result?.data || []);
+    const models = normalizeManageItModels(apiModels);
+    if (models.length <= 1) throw new Error("ManageIt returned no selectable free chat models");
+    const snapshot = { fetchedAt: Date.now(), models, totalFreeModels: models.length - 1 };
+    await env.DB.put(MANAGEIT_MODEL_CACHE_KEY, JSON.stringify(snapshot), {
+      expirationTtl: MANAGEIT_MODEL_CACHE_TTL_SECONDS
+    });
+    console.log("ManageIt free model catalogue refreshed:", { count: snapshot.totalFreeModels });
+    return { ...snapshot, stale: false, fromCache: false };
+  } catch (error) {
+    console.error("ManageIt model catalogue refresh failed:", error);
+    const fallback = Array.isArray(cached?.models) && cached.models.length ? cached.models : MANAGEIT_MODELS;
+    return {
+      fetchedAt: cached?.fetchedAt || null,
+      models: fallback,
+      totalFreeModels: Math.max(0, fallback.length - 1),
+      stale: true,
+      fromCache: Boolean(cached?.models?.length),
+      refreshError: String(error?.message || error)
+    };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+function manageItModelPickerKeyboard(config, models = MANAGEIT_MODELS) {
+  const safeModels = Array.isArray(models) && models.length ? models : MANAGEIT_MODELS;
   const activeId = config.manageItModel || MANAGEIT_DEFAULT_MODEL;
-  const rows = MANAGEIT_MODELS.map((item, index) => [{
-    text: `${item.id === activeId ? "✅ " : ""}${item.name} · ${item.creator}`,
+  const rows = safeModels.map((item, index) => [{
+    text: `${item.id === activeId ? "✅ " : ""}${compactModelName(item.name, 28)} · ${compactModelName(item.creator, 18)}`,
     callback_data: `bm:mi_model:${index}`
   }]);
+  rows.push([{ text: "🔄 بروزرسانی فهرست مدل‌ها", callback_data: "bm:ai_models_refresh" }]);
   rows.push([{ text: "⬅️ بازگشت به ارائه‌دهنده‌ها", callback_data: "bm:ai_provider" }]);
   return { inline_keyboard: rows };
 }
 
-function manageItModelPickerText(config) {
-  const active = MANAGEIT_MODELS.find((item) => item.id === (config.manageItModel || MANAGEIT_DEFAULT_MODEL)) || MANAGEIT_MODELS[0];
-  return [
+function manageItModelPickerText(config, catalog = {}) {
+  const models = Array.isArray(catalog.models) && catalog.models.length ? catalog.models : MANAGEIT_MODELS;
+  const active = models.find((item) => item.id === (config.manageItModel || MANAGEIT_DEFAULT_MODEL)) ||
+    models.find((item) => item.id === MANAGEIT_DEFAULT_MODEL) || {
+      id: config.manageItModel || MANAGEIT_DEFAULT_MODEL,
+      name: config.manageItModel || MANAGEIT_DEFAULT_MODEL,
+      creator: "ManageIt"
+    };
+  const updated = catalog.fetchedAt
+    ? new Date(catalog.fetchedAt).toLocaleString("fa-IR", { timeZone: "Asia/Tehran" })
+    : "هنوز دریافت نشده";
+  const lines = [
     "<b>🧠 مدل‌های ManageIt</b>",
     "",
     `مدل انتخاب‌شده: <b>${escapeTelegramHtml(active.name)}</b>`,
     `ارائه‌دهنده/سازنده: <b>${escapeTelegramHtml(active.creator)}</b>`,
     `شناسه: <code>${escapeTelegramHtml(active.id)}</code>`,
     "",
-    "این فهرست از مدل‌هایی ساخته شده که خودت برای ManageIt معرفی کردی؛ برخلاف OpenRouter فعلاً از API زنده ManageIt خوانده نمی‌شود."
-  ].join("\n");
+    `مدل‌های رایگان متنی: ${Math.max(0, models.length - 1)} + روتر خودکار`,
+    `آخرین بروزرسانی: ${updated}`
+  ];
+  if (catalog.stale) lines.push("⚠️ دریافت زنده ناموفق بود؛ فهرست کش‌شده یا فهرست پشتیبان نمایش داده شده است.");
+  if (catalog.refreshThrottled) lines.push("بروزرسانی خیلی نزدیک به درخواست قبلی بود؛ فهرست فعلی حفظ شد.");
+  lines.push("", "فهرست زنده با کلید ManageIt دریافت می‌شود؛ در صورت خطا، مدل‌های پشتیبان فعلی حفظ می‌شوند.");
+  return lines.join("\n");
 }
 
 function interactionKeyboard(config) {
@@ -1166,7 +1270,7 @@ async function requestOpenRouter(env, messages, selectedModel, mode) {
 
 async function requestManageIt(env, messages, selectedModel, mode) {
   if (!env.MANAGEIT_API_KEY) throw new Error("MANAGEIT_API_KEY secret is not configured");
-  const model = MANAGEIT_MODELS.some((item) => item.id === selectedModel)
+  const model = typeof selectedModel === "string" && /^manageit\/[a-zA-Z0-9._:-]+$/.test(selectedModel)
     ? selectedModel
     : MANAGEIT_DEFAULT_MODEL;
   const result = await postChatCompletion(
@@ -3566,7 +3670,8 @@ async function handleCallback(env, query) {
   if (action === "ai_models" || action.startsWith("ai_models_page:")) {
     if (config.aiProvider === "manageit") {
       await answerCallback(env, query);
-      await editCallbackMessage(env, query, manageItModelPickerText(config), manageItModelPickerKeyboard(config));
+      const catalog = await getManageItModelCatalog(env, false);
+      await editCallbackMessage(env, query, manageItModelPickerText(config, catalog), manageItModelPickerKeyboard(config, catalog.models));
       return;
     }
     const page = action.startsWith("ai_models_page:") ? Math.max(0, Number(action.split(":")[1]) || 0) : 0;
@@ -3588,9 +3693,10 @@ async function handleCallback(env, query) {
       return;
     }
     const index = Number(action.slice("mi_model:".length));
-    const selected = Number.isInteger(index) ? MANAGEIT_MODELS[index] : null;
+    const catalog = await getManageItModelCatalog(env, false);
+    const selected = Number.isInteger(index) ? catalog.models[index] : null;
     if (!selected) {
-      await answerCallback(env, query, "مدل انتخاب‌شده در فهرست ManageIt پیدا نشد.");
+      await answerCallback(env, query, "مدل انتخاب‌شده در فهرست ManageIt پیدا نشد؛ فهرست را بروزرسانی کن.");
       return;
     }
     config.aiProvider = "manageit";
@@ -3598,13 +3704,19 @@ async function handleCallback(env, query) {
     config.aiModel = selected.id;
     await saveGroupConfig(env, config);
     await answerCallback(env, query, `مدل ${selected.name} از ${selected.creator} انتخاب شد.`);
-    await editCallbackMessage(env, query, manageItModelPickerText(config), manageItModelPickerKeyboard(config));
+    await editCallbackMessage(env, query, manageItModelPickerText(config, catalog), manageItModelPickerKeyboard(config, catalog.models));
     return;
   }
 
   if (action === "ai_models_refresh") {
     if (!isBotOwner(query.from.id)) {
       await answerCallback(env, query, "فقط ادمین گروه اجازه بروزرسانی فهرست مدل‌ها را دارد.");
+      return;
+    }
+    if (config.aiProvider === "manageit") {
+      await answerCallback(env, query, "در حال دریافت فهرست زنده ManageIt...");
+      const catalog = await getManageItModelCatalog(env, true);
+      await editCallbackMessage(env, query, manageItModelPickerText(config, catalog), manageItModelPickerKeyboard(config, catalog.models));
       return;
     }
     await answerCallback(env, query, "در حال دریافت فهرست زنده OpenRouter...");
