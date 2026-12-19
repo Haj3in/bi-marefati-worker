@@ -1630,7 +1630,15 @@ async function generateAIReply(env, message, config, mode = "called") {
     : nicknamePermission
       ? "اجازه محدود لقب خودجوش: برای این نوبت فقط در صورت تناسب واقعی، می‌توانی یک لقب موقتی برای گوینده پیام فعلی (یا نویسنده پیام Reply شده) بسازی. این اجازه به معنی اجبار نیست؛ اگر طبیعی نیست استفاده نکن. این لقب نباید ذخیره شود."
       : "در این نوبت اجازه ساخت لقب خودجوش نداری؛ از لقب‌سازی صرف‌نظر کن و فقط از لقب دائمی ثبت‌شده در حافظه، اگر وجود دارد، استفاده کن.";
-  const userContent = [buildAIUserMessage(message, mode, config.autoParticipationChance, config), memoryContext, nicknameContext].filter(Boolean).join("\n\n");
+  const messageContext = buildAIUserMessage(message, mode, config.autoParticipationChance, config)
+    .slice(0, AI_MAX_INPUT_CHARS * 2 + 250);
+  const memoryBudget = config.kvMode === "economy" ? 240 : 800;
+  const boundedMemoryContext = String(memoryContext || "").slice(0, memoryBudget);
+  // Hard ceiling applies after member notes and nickname instructions are included.
+  const userContent = [messageContext, nicknameContext, boundedMemoryContext]
+    .filter(Boolean)
+    .join("\n\n")
+    .slice(0, AI_MAX_INPUT_CHARS * 2 + 1100);
   const messages = [
     { role: "system", content: buildAISystemPrompt(config) },
     { role: "user", content: userContent }
