@@ -574,7 +574,7 @@ const AI_BEHAVIOR_MODES = {
   quiet: { label: "🤫 کم‌حرف", chanceMultiplier: 0.7, reactionMultiplier: 0.65, silenceMs: 240000 }
 };
 const AI_MAX_INPUT_CHARS = 1400;
-const AI_MAX_OUTPUT_CHARS = 1200;
+const AI_MAX_OUTPUT_CHARS = 1800;
 const AI_NO_REPLY_TOKEN = "[[NO_REPLY]]";
 const AI_CONNECTION_ERROR_TEXT = "الان اتصال هوش مصنوعی‌ام جواب نمی‌ده؛ یکم بعد دوباره صدام کن. این یکی رو دیگه با جواب الکی ماست‌مالی نمی‌کنم. 😶";
 
