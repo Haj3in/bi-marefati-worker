@@ -4200,7 +4200,7 @@ export default {
         autoParticipationDefault: true,
         autoParticipationChanceOptions: AI_AUTO_REPLY_CHANCES,
         autoParticipationMaxAttemptsPerGroupPerDay: AI_AUTO_GROUP_DAILY_LIMIT,
-        randomMessagesPerDayOptions: [5, 7, 10],
+        randomMessagesPerDayOptions: [0, 5, 7, 10],
         autoParticipationGlobalLimit: "unlimited",
         autoParticipationLimitsSeparate: true,
         directCallDailyLimit: "unlimited",
