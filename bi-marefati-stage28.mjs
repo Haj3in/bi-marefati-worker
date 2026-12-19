@@ -179,8 +179,8 @@ function normalizeAiProviderConfig(config) {
   config.geminiModel = geminiModel;
   config.aiModel = provider === "manageit" ? manageItModel : provider === "gemini" ? geminiModel : openRouterModel;
   config.aiToneProfile = normalizeAiToneProfile(config.aiToneProfile);
-  config.autoParticipationChance = [0.07, 0.15, 0.23].includes(Number(config.autoParticipationChance)) ? Number(config.autoParticipationChance) : 0.15;
-  config.randomMessagesPerDay = [0, 5, 7, 10].includes(Number(config.randomMessagesPerDay)) ? Number(config.randomMessagesPerDay) : 5;
+  config.autoParticipationChance = [0.07, 0.15, 0.23].includes(Number(config.autoParticipationChance)) ? Number(config.autoParticipationChance) : 0.07;
+  config.randomMessagesPerDay = [0, 5, 7, 10].includes(Number(config.randomMessagesPerDay)) ? Number(config.randomMessagesPerDay) : 0;
   config.smartParticipationEnabled = config.smartParticipationEnabled !== false;
   config.autoReactionsEnabled = config.autoReactionsEnabled !== false;
   config.interactionBehaviorMode = ["balanced", "social", "quiet"].includes(config.interactionBehaviorMode) ? config.interactionBehaviorMode : "balanced";
@@ -2940,7 +2940,7 @@ async function getKnownMembers(env, chatId) {
   const key = String(chatId);
   const cached = KNOWN_MEMBERS_RUNTIME_CACHE.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached.members;
-  const saved = await getKnownMembers(env, chatId);
+  const saved = await env.DB.get(knownMembersKey(chatId), "json");
   const members = saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
   KNOWN_MEMBERS_RUNTIME_CACHE.set(key, { members, expiresAt: Date.now() + KNOWN_MEMBERS_RUNTIME_CACHE_TTL_MS });
   if (KNOWN_MEMBERS_RUNTIME_CACHE.size > 500) KNOWN_MEMBERS_RUNTIME_CACHE.delete(KNOWN_MEMBERS_RUNTIME_CACHE.keys().next().value);
@@ -3120,15 +3120,20 @@ async function buildMemberMemoryContext(env, message, { nicknameOnly = false } =
     });
   };
 
-  addTelegramUser(message.from);
-  if (!nicknameOnly) {
+  if (nicknameOnly) {
+    // Only the most relevant human identity is resolved in economy mode:
+    // the replied-to author, or otherwise the current speaker.
+    const repliedUser = message.reply_to_message?.from;
+    addTelegramUser(repliedUser && !repliedUser.is_bot ? repliedUser : message.from);
+  } else {
+    addTelegramUser(message.from);
     const text = getTelegramMessageText(message);
     for (const match of text.matchAll(/@([A-Za-z0-9_]{3,})/g)) {
       const found = await findKnownMemberByUsername(env, chatId, match[1]);
       if (found) targets.set(String(found.userId), found);
     }
+    addTelegramUser(message.reply_to_message?.from);
   }
-  addTelegramUser(message.reply_to_message?.from);
 
   const lines = [];
   for (const [userId, member] of [...targets.entries()].slice(0, 4)) {
@@ -3278,7 +3283,7 @@ async function requireBoundGroup(env, message) {
   const config = normalizeAiProviderConfig({ ...DEFAULT_GROUP_CONFIG, ...saved, chatId: chat.id,
     botManagerIds: Array.isArray(saved.botManagerIds) ? saved.botManagerIds.map(String) : [],
     nicknamePermissionMode: saved.nicknamePermissionMode === "all" ? "all" : "admins",
-    autoParticipationEnabled: saved.autoParticipationSettingsVersion === 1 ? saved.autoParticipationEnabled === true : true,
+    autoParticipationEnabled: saved.autoParticipationSettingsVersion === 1 ? saved.autoParticipationEnabled === true : DEFAULT_GROUP_CONFIG.autoParticipationEnabled,
     autoParticipationSettingsVersion: 1 });
   GROUP_CONFIG_RUNTIME_CACHE.set(id, { config: { ...config }, expiresAt: Date.now() + GROUP_CONFIG_CACHE_TTL_MS });
   return config;
@@ -4666,8 +4671,10 @@ export default {
       return Response.json({
         status: "online",
         bot: "bi-marefati",
-        stage: 30,
+        stage: 32,
         kvEconomyMode: true,
+        aiTokenBudgetMode: "compact",
+        crossProviderFallbackDefault: false,
         kvEconomyModeDescription: "Caches group configuration; economy mode keeps permanent nickname lookups for the current speaker/replied-to member while skipping free-form member notes and broader member lookups.",
         ownerAccessControl: true,
         perMemberMemory: true,
