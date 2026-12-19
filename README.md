@@ -1,21 +1,21 @@
-# بی‌معرفتی — راهنمای نصب Stage 23
+# بی‌معرفتی — راهنمای نصب Stage 24
 
 بات تلگرامی گروه با شخصیت شوخ و طعنه‌آمیز، قابلیت‌های مدیریتی، یادآوری، تولد و مناسبت، حافظهٔ محدود اعضا و پاسخ‌گویی هوشمند.
 
-> این مخزن عمومی است. هر نصب باید از **توکن تلگرام، شناسهٔ مالک، KV namespace و کلیدهای API خودش** استفاده کند. هیچ‌کدام از اطلاعات نصب شخصی توسعه‌دهنده داخل Stage 23 قرار داده نشده‌اند.
+> این مخزن عمومی است. هر نصب باید از **توکن تلگرام، شناسهٔ مالک، KV namespace و کلیدهای API خودش** استفاده کند. هیچ‌کدام از اطلاعات نصب شخصی توسعه‌دهنده داخل Stage 24 قرار داده نشده‌اند.
 
 ## فایل‌ها و لینک‌ها
 
 - مخزن GitHub: https://github.com/Haj3in/bi-marefati-worker
-- فایل کامل Worker برای کپی‌کردن: [bi-marefati-stage23.mjs](https://github.com/Haj3in/bi-marefati-worker/blob/stage23-public-release/bi-marefati-stage23.mjs)
-- نسخهٔ خام فایل برای انتخاب و کپی مستقیم: [Raw JavaScript](https://raw.githubusercontent.com/Haj3in/bi-marefati-worker/stage23-public-release/bi-marefati-stage23.mjs)
+- فایل کامل Worker برای کپی‌کردن: [bi-marefati-stage23.mjs](https://github.com/Haj3in/bi-marefati-worker/blob/stage24-gemini-provider/bi-marefati-stage24.mjs)
+- نسخهٔ خام فایل برای انتخاب و کپی مستقیم: [Raw JavaScript](https://raw.githubusercontent.com/Haj3in/bi-marefati-worker/stage24-gemini-provider/bi-marefati-stage24.mjs)
 - ساخت ربات تلگرام: https://t.me/BotFather
 - پنل Cloudflare: https://dash.cloudflare.com/
 - مستندات Telegram Bot API: https://core.telegram.org/bots/api
 - مستندات Cloudflare Workers: https://developers.cloudflare.com/workers/
 - ساخت API Key در OpenRouter: https://openrouter.ai/settings/keys
 
-## امکانات Stage 23
+## امکانات Stage 24
 
 - پیام شمارندهٔ روزانه و تنظیم زمان ارسال
 - پشتیبانی از چند گروه و تنظیمات مستقل هر گروه
@@ -65,8 +65,8 @@ Token را در GitHub، کد Worker، گروه تلگرام یا پیام عم�
 ۳. یک Worker جدید بساز؛ برای شروع می‌توانی گزینهٔ **Hello World** را انتخاب کنی.  
 ۴. نامی مثل `bi-marefati-yourname` برای Worker انتخاب و Deploy کن.  
 ۵. پس از ساخته‌شدن Worker، وارد صفحهٔ آن شو و گزینهٔ **Edit code** را باز کن.  
-۶. فایل [Stage 23](https://raw.githubusercontent.com/Haj3in/bi-marefati-worker/stage23-public-release/bi-marefati-stage23.mjs) را باز کن، همهٔ کد را انتخاب و کپی کن.  
-۷. کد پیش‌فرض داخل Cloudflare را کامل پاک کن، کد Stage 23 را Paste کن و **Deploy** بزن.
+۶. فایل [Stage 24](https://raw.githubusercontent.com/Haj3in/bi-marefati-worker/stage23-public-release/bi-marefati-stage23.mjs) را باز کن، همهٔ کد را انتخاب و کپی کن.  
+۷. کد پیش‌فرض داخل Cloudflare را کامل پاک کن، کد Stage 24 را Paste کن و **Deploy** بزن.
 
 در پایان، Cloudflare یک آدرس شبیه این به Worker می‌دهد:
 
@@ -112,6 +112,7 @@ Token را در GitHub، کد Worker، گروه تلگرام یا پیام عم�
 | `BOT_OWNER_ID` | Variable | بله | شناسهٔ عددی اکانت تلگرام مالک |
 | `OPENROUTER_API_KEY` | Secret | اختیاری | کلید OpenRouter |
 | `MANAGEIT_API_KEY` | Secret | اختیاری | کلید ManageIt، فقط در صورت داشتن دسترسی |
+| `GEMINI_API_KEY` | Secret | اختیاری | کلید Google Gemini API از AI Studio |
 
 ### ساخت WEBHOOK_SECRET
 
@@ -161,9 +162,35 @@ https://developers.cloudflare.com/workers/configuration/secrets/
 
 دسترسی، مدل‌ها و محدودیت‌های این سرویس را از پنل و مستندات همان ارائه‌دهنده بررسی کن. برای نصب عمومی، OpenRouter مسیر مستند و قابل‌استفاده‌تری است؛ وجود این گزینه به معنی تضمین دسترسی رایگان یا دائمی ManageIt نیست.
 
+### Google Gemini (ارائه‌دهندهٔ سوم)
+
+۱. وارد [Google AI Studio](https://aistudio.google.com/apikey) شو و برای پروژهٔ خودت یک Gemini API Key بساز.  
+۲. در Cloudflare از مسیر **Workers & Pages → Worker → Settings → Variables and Secrets** یک مورد از نوع **Secret** اضافه کن.  
+۳. نام آن را دقیقاً `GEMINI_API_KEY` بگذار و کلید دریافتی را در مقدار Secret قرار بده.  
+۴. بعد از ذخیره، Worker را Deploy کن.
+
+این نسخه از API سازگار با OpenAI خود Gemini استفاده می‌کند:
+
+`https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`
+
+برای دریافت فهرست زندهٔ مدل‌های قابل‌استفاده نیز endpoint زیر فراخوانی می‌شود:
+
+`https://generativelanguage.googleapis.com/v1beta/openai/models`
+
+مستندات رسمی:
+- https://ai.google.dev/gemini-api/docs/openai
+- https://ai.google.dev/api/models
+- https://ai.google.dev/gemini-api/docs/api-key
+
+**انتخاب Gemini داخل بات:** در گروه دستور `/menu` را بفرست، وارد **رفتار و تعامل → ارائه‌دهنده** شو و **Google Gemini** را انتخاب کن. سپس از گزینهٔ **تغییر مدل** فهرست زندهٔ مدل‌های متنی را باز کن و مدل موردنظر را انتخاب کن. برای بررسی اتصال نیز دستور `/aitest` را اجرا کن؛ تست برای هر سرویس دارای کلید، یک درخواست کوتاه می‌فرستد.
+
+مدل پیش‌فرض اولیه `gemini-3.5-flash-lite` است، اما فهرست مدل‌ها از API خوانده می‌شود و می‌توانی مدل دیگری را انتخاب کنی. دسترسی مدل، سهمیهٔ درخواست، قیمت و امکان استفادهٔ رایگان به پروژه و حساب Google AI خودت بستگی دارد؛ رایگان یا نامحدود بودن هیچ مدلی تضمین نمی‌شود.
+
+کلید را فقط در Cloudflare Secret ذخیره کن؛ آن را داخل فایل کد، GitHub یا پیام گروه قرار نده.
+
 ### اگر API هوش مصنوعی نگذاری چه می‌شود؟
 
-قابلیت‌های مستقل مثل شمارنده، منو، یادآوری‌ها، تولدها و مناسبت‌ها می‌توانند کار کنند؛ اما پاسخ هوشمند و تست AI بدون کلید معتبر فعال نخواهند بود.
+قابلیت‌های مستقل مثل شمارنده، منو، یادآوری‌ها، تولدها و مناسبت‌ها می‌توانند کار کنند؛ اما پاسخ هوشمند بدون دست‌کم یک کلید معتبر از بین `OPENROUTER_API_KEY`، `MANAGEIT_API_KEY` و `GEMINI_API_KEY` کار نخواهد کرد.
 
 ---
 
@@ -214,7 +241,7 @@ Remove-Variable secret
 
 `https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev/health`
 
-باید خروجی JSON با وضعیت `online` و مرحلهٔ `23` ببینی. اگر خطای `Worker configuration incomplete` دیدی، وجود چهار مورد زیر را بررسی کن: `BOT_TOKEN`، `WEBHOOK_SECRET`، `BOT_OWNER_ID` و Binding با نام `DB`.
+باید خروجی JSON با وضعیت `online` و مرحلهٔ `24` ببینی. اگر خطای `Worker configuration incomplete` دیدی، وجود چهار مورد زیر را بررسی کن: `BOT_TOKEN`، `WEBHOOK_SECRET`، `BOT_OWNER_ID` و Binding با نام `DB`.
 
 ---
 
@@ -270,7 +297,7 @@ https://core.telegram.org/bots/features#privacy-mode
 
 ## ۱۱. داده‌ها و حریم خصوصی
 
-Stage 23 آرشیو کامل پیام‌های گروه نمی‌سازد و متن پیام‌های عادی را به‌عنوان تاریخچه در KV ذخیره نمی‌کند. آمار و شمارش پیام نیز در این نسخه وجود ندارد.
+Stage 24 آرشیو کامل پیام‌های گروه نمی‌سازد و متن پیام‌های عادی را به‌عنوان تاریخچه در KV ذخیره نمی‌کند. آمار و شمارش پیام نیز در این نسخه وجود ندارد.
 
 مواردی که ممکن است در KV ذخیره شوند:
 - شناسه عددی تلگرام عضو و نام، نام خانوادگی، نام نمایشی و username
@@ -288,9 +315,9 @@ Stage 23 آرشیو کامل پیام‌های گروه نمی‌سازد و م�
 
 رایگان‌بودن Cloudflare یا ارائه‌دهندهٔ AI به معنی بی‌نهایت‌بودن ظرفیت نیست.
 
-در زمان نگارش این راهنما، Workers KV در پلن Free سقف‌های روزانه دارد: ۱۰۰٬۰۰۰ خواندن، ۱٬۰۰۰ نوشتن، ۱٬۰۰۰ حذف و ۱٬۰۰۰ درخواست List در روز. پس از عبور از سقف یک نوع عملیات، عملیات بعدی همان نوع تا زمان بازنشانی سهمیه ممکن است با خطا روبه‌رو شوند. با Cron پنج‌دقیقه‌ای Stage 23 تقریباً ۲۸۸ درخواست List زمان‌بندی در روز انجام می‌دهد؛ در نتیجه برای سایر درخواست‌های List هم ظرفیت باقی می‌ماند. سهمیه‌ها و قیمت‌ها را پیش از استفادهٔ عمومی بررسی کن.
+در زمان نگارش این راهنما، Workers KV در پلن Free سقف‌های روزانه دارد: ۱۰۰٬۰۰۰ خواندن، ۱٬۰۰۰ نوشتن، ۱٬۰۰۰ حذف و ۱٬۰۰۰ درخواست List در روز. پس از عبور از سقف یک نوع عملیات، عملیات بعدی همان نوع تا زمان بازنشانی سهمیه ممکن است با خطا روبه‌رو شوند. با Cron پنج‌دقیقه‌ای Stage 24 تقریباً ۲۸۸ درخواست List زمان‌بندی در روز انجام می‌دهد؛ در نتیجه برای سایر درخواست‌های List هم ظرفیت باقی می‌ماند. سهمیه‌ها و قیمت‌ها را پیش از استفادهٔ عمومی بررسی کن.
 
-Stage 23 نوشتن اطلاعات عضو را فقط هنگام شناسایی عضو جدید، تغییر مشخصات یا پاک‌سازی یک‌بارهٔ شمارنده‌های قدیمی انجام می‌دهد؛ اما سایر بخش‌ها مثل تنظیمات گروه، درخواست‌های AI، یادآوری‌ها و زمان‌بندی همچنان از KV استفاده می‌کنند. در مسیر ثبت اعضا، هر پیام معمولی در گروه متصل معمولاً دست‌کم دو خواندن KV دارد: بررسی اتصال گروه و خواندن فهرست اعضا؛ قابلیت‌های دیگر ممکن است خواندن‌های بیشتری ایجاد کنند. بنابراین این نسخه مصرف KV را کم می‌کند، اما آن را صفر یا نامحدود نمی‌کند.
+Stage 24 نوشتن اطلاعات عضو را فقط هنگام شناسایی عضو جدید، تغییر مشخصات یا پاک‌سازی یک‌بارهٔ شمارنده‌های قدیمی انجام می‌دهد؛ اما سایر بخش‌ها مثل تنظیمات گروه، درخواست‌های AI، یادآوری‌ها و زمان‌بندی همچنان از KV استفاده می‌کنند. در مسیر ثبت اعضا، هر پیام معمولی در گروه متصل معمولاً دست‌کم دو خواندن KV دارد: بررسی اتصال گروه و خواندن فهرست اعضا؛ قابلیت‌های دیگر ممکن است خواندن‌های بیشتری ایجاد کنند. بنابراین این نسخه مصرف KV را کم می‌کند، اما آن را صفر یا نامحدود نمی‌کند.
 
 - محدودیت‌های KV: https://developers.cloudflare.com/kv/platform/limits/
 - قیمت KV: https://developers.cloudflare.com/kv/platform/pricing/
@@ -317,7 +344,7 @@ Stage 23 نوشتن اطلاعات عضو را فقط هنگام شناسایی 
 - بات باید ادمین گروه باشد تا بررسی وضعیت اعضا از طریق Telegram API قابل اتکا باشد.
 
 **هوش مصنوعی پاسخ نمی‌دهد**
-- Secret مربوط به ارائه‌دهندهٔ انتخاب‌شده را بررسی کن.
+- Secret مربوط به ارائه‌دهندهٔ انتخاب‌شده را بررسی کن؛ برای Gemini نام دقیق آن `GEMINI_API_KEY` است.
 - از منوی رفتار و تعامل، Provider و Model را بررسی کن.
 - محدودیت روزانه، اعتبار API و وضعیت مدل را در پنل ارائه‌دهنده ببین.
 
