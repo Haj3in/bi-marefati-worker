@@ -933,6 +933,7 @@ function interactionKeyboard(config) {
       [{ text: `✨ واکنش ایموجی: ${onOff(config.autoReactionsEnabled !== false)}`, callback_data: "bm:interaction_toggle_reactions" }],
       [{ text: `🎛 حالت رفتاری: ${(AI_BEHAVIOR_MODES[config.interactionBehaviorMode] || AI_BEHAVIOR_MODES.balanced).label}`, callback_data: "bm:behavior_mode" }],
       [{ text: `💾 مصرف KV: ${config.kvMode === "economy" ? "🪙 اقتصادی" : "⚡ کامل"}`, callback_data: "bm:kv_mode" }],
+      [{ text: "💸 کم‌مصرف‌ترین حالت", callback_data: "bm:low_cost_preset" }],
       [{ text: `🛟 جایگزینی سرویس‌ها: ${onOff(config.aiCrossProviderFallback === true)}`, callback_data: "bm:ai_fallback_toggle" }],
       [{ text: "📈 آمار هوش مصنوعی", callback_data: "bm:ai_analytics" }],
       [{ text: `🔌 ارائه‌دهنده: ${providerLabel(provider)}`, callback_data: "bm:ai_provider" }],
@@ -3742,7 +3743,7 @@ async function handleCallback(env, query) {
   const action = String(query.data || "").replace(/^bm:/, "");
   const ownerOnlyActions = [
     "settings", "pause", "resume", "reset_confirm", "reset_yes",
-    "interaction", "kv_mode", "ai_fallback_toggle", "ai_provider", "ai_models", "ai_models_refresh",
+    "interaction", "kv_mode", "ai_fallback_toggle", "low_cost_preset", "ai_provider", "ai_models", "ai_models_refresh",
     "interaction_toggle_master", "interaction_toggle_call", "interaction_toggle_auto", "interaction_toggle_smart", "interaction_toggle_reactions", "auto_chance", "random_daily", "behavior_mode", "ai_analytics",
     "nickname_manage", "nickname_mode", "ai_tone"
   ];
@@ -3992,6 +3993,19 @@ async function handleCallback(env, query) {
     config.kvMode = economy ? "economy" : "full";
     await saveGroupConfig(env, config);
     await answerCallback(env, query, economy ? "حالت اقتصادی فعال شد؛ مصرف KV تعاملات کاهش می‌یابد." : "حالت کامل فعال شد؛ آمار و ذخیره‌سازی ماندگار تعاملات دوباره فعال‌اند.");
+    await editCallbackMessage(env, query, interactionSettingsText(config), interactionKeyboard(config));
+    return;
+  }
+  if (action === "low_cost_preset") {
+    if (!isBotOwner(query.from.id, env)) { await answerCallback(env, query, "فقط مالک بات می‌تواند حالت کم‌مصرف را فعال کند."); return; }
+    config.kvMode = "economy";
+    config.aiCrossProviderFallback = false;
+    config.autoParticipationEnabled = false;
+    config.autoParticipationSettingsVersion = 1;
+    config.autoParticipationChance = 0.07;
+    config.randomMessagesPerDay = 0;
+    await saveGroupConfig(env, config);
+    await answerCallback(env, query, "💸 حالت کم‌مصرف فعال شد؛ پاسخ مستقیم با منشن و Reply همچنان روشن است.");
     await editCallbackMessage(env, query, interactionSettingsText(config), interactionKeyboard(config));
     return;
   }
