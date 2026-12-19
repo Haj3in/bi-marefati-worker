@@ -547,6 +547,8 @@ const AI_LAST_BOT_ACTIVITY = new Map();
 const AI_RECENT_REPLY_TEXTS = new Map();
 const AI_LAST_REACTION_AT = new Map();
 const AI_REACTION_BLOCKED_UNTIL = new Map();
+const AI_REACTION_DAILY_RUNTIME = new Map();
+const AI_REACTION_DAILY_RUNTIME_LIMIT = 25;
 const AI_BEHAVIOR_MODES = {
   balanced: { label: "⚖️ متوازن", chanceMultiplier: 1, reactionMultiplier: 1, silenceMs: 100000 },
   social: { label: "🗣 اجتماعی", chanceMultiplier: 1.25, reactionMultiplier: 1.35, silenceMs: 65000 },
@@ -1691,17 +1693,19 @@ function isRecentRepeatedAIReply(chatId, replyText) {
 }
 
 function smartParticipationChance(config, message, activityCount, now = Date.now()) {
+  const baseChance = [0.07, 0.15, 0.23].includes(Number(config.autoParticipationChance)) ? Number(config.autoParticipationChance) : AI_AUTO_DEFAULT_REPLY_CHANCE;
+  if (config.smartParticipationEnabled === false) return baseChance;
   const behavior = AI_BEHAVIOR_MODES[config.interactionBehaviorMode] || AI_BEHAVIOR_MODES.balanced;
-  if (config.smartParticipationEnabled !== false && isSensitiveOrSeriousMessage(getTelegramMessageText(message))) return 0;
+  const text = getTelegramMessageText(message);
+  if (isSensitiveOrSeriousMessage(text)) return 0;
   const chatId = String(message.chat.id);
   const lastBotAt = Number(AI_LAST_BOT_ACTIVITY.get(chatId) || 0);
-  if (config.smartParticipationEnabled !== false && lastBotAt && now - lastBotAt < behavior.silenceMs) return 0;
-  let chance = [0.07, 0.15, 0.23].includes(Number(config.autoParticipationChance)) ? Number(config.autoParticipationChance) : AI_AUTO_DEFAULT_REPLY_CHANCE;
-  chance *= behavior.chanceMultiplier;
+  if (lastBotAt && now - lastBotAt < behavior.silenceMs) return 0;
+  let chance = baseChance * behavior.chanceMultiplier;
   if (activityCount >= 8) chance *= 1.25;
   else if (activityCount >= 4) chance *= 1.12;
   else if (activityCount <= 1) chance *= 0.85;
-  if (/(\?|؟|خخ|هه|😂|🤣|😅|عجب|جدی|واقعاً|به نظرت|نظرت چیه)/u.test(text)) chance *= 1.12;
+  if (/(\\?|؟|خخ|هه|😂|🤣|😅|عجب|جدی|واقعاً|به نظرت|نظرت چیه)/u.test(text)) chance *= 1.12;
   return Math.max(0, Math.min(0.55, chance));
 }
 function defaultDailyAIAnalytics(day) {
@@ -1739,20 +1743,25 @@ function suggestedReactionForMessage(text) {
 async function maybeReactToMessage(env, message, config) {
   if (config.autoReactionsEnabled === false || !Number(message.message_id)) return false;
   const text = getTelegramMessageText(message);
-  if (text.length < 4 || /^\s*\//u.test(text)) return false;
+  if (text.length < 4 || /^\\s*\\//u.test(text)) return false;
   const emoji = suggestedReactionForMessage(text);
   if (!emoji) return false;
   const chatId = String(message.chat.id);
   const now = Date.now();
   if (Number(AI_REACTION_BLOCKED_UNTIL.get(chatId) || 0) > now) return false;
-  if (now - Number(AI_LAST_REACTION_AT.get(chatId) || 0) < 18000) return false;
+  if (now - Number(AI_LAST_REACTION_AT.get(chatId) || 0) < 90000) return false;
+  const day = getTehranDayKey();
+  const dailyRuntime = AI_REACTION_DAILY_RUNTIME.get(chatId);
+  const currentCount = dailyRuntime?.day === day ? Number(dailyRuntime.count || 0) : 0;
+  if (currentCount >= AI_REACTION_DAILY_RUNTIME_LIMIT) return false;
   const behavior = AI_BEHAVIOR_MODES[config.interactionBehaviorMode] || AI_BEHAVIOR_MODES.balanced;
   if (Math.random() >= Math.min(0.42, 0.18 * behavior.reactionMultiplier)) return false;
   const available = message.chat?.available_reactions;
-  if (Array.isArray(available) && available.length && !available.some((item) => item.type === "emoji" && item.emoji === emoji)) return false;
+  if (Array.isArray(available) && (!available.length || !available.some((item) => item.type === "emoji" && item.emoji === emoji))) return false;
   AI_LAST_REACTION_AT.set(chatId, now);
   try {
     await telegram(env, "setMessageReaction", { chat_id: message.chat.id, message_id: message.message_id, reaction: [{ type: "emoji", emoji }] });
+    AI_REACTION_DAILY_RUNTIME.set(chatId, { day, count: currentCount + 1 });
     await incrementDailyAIAnalytics(env, chatId, "reactions");
     return true;
   } catch (error) {
@@ -1762,7 +1771,6 @@ async function maybeReactToMessage(env, message, config) {
     return false;
   }
 }
-
 async function aiAnalyticsDashboardText(env, config) {
   const day = getTehranDayKey();
   const stats = await readDailyAIAnalytics(env, config.chatId, day);
@@ -3791,7 +3799,7 @@ async function handleCallback(env, query) {
       if (![7,15,23].includes(value)) { await answerCallback(env, query, "درصد نامعتبر است."); return; }
       config.autoParticipationChance = value / 100;
     } else {
-      if (![5,7,10].includes(value)) { await answerCallback(env, query, "تعداد نامعتبر است."); return; }
+      if (![0,5,7,10].includes(value)) { await answerCallback(env, query, "تعداد نامعتبر است."); return; }
       config.randomMessagesPerDay = value;
     }
     await saveGroupConfig(env, config);
@@ -3951,7 +3959,7 @@ async function handleCallback(env, query) {
 
   if (["interaction_toggle_master", "interaction_toggle_call", "interaction_toggle_auto", "interaction_toggle_smart", "interaction_toggle_reactions"].includes(action)) {
     if (!isBotOwner(query.from.id, env)) {
-      await answerCallback(env, query, "فقط ادمین گروه اجازه تغییر این تنظیمات را دارد.");
+      await answerCallback(env, query, "فقط مالک اصلی بات اجازه تغییر این تنظیمات را دارد.");
       return;
     }
 
