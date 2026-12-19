@@ -7,13 +7,14 @@
 ## فایل‌ها و لینک‌ها
 
 - مخزن GitHub: https://github.com/Haj3in/bi-marefati-worker
-- فایل کامل Worker برای کپی‌کردن: [bi-marefati-stage23.mjs](https://github.com/Haj3in/bi-marefati-worker/blob/stage24-gemini-provider/bi-marefati-stage24.mjs)
+- فایل کامل Worker برای کپی‌کردن: [bi-marefati-stage24.mjs](https://github.com/Haj3in/bi-marefati-worker/blob/stage24-gemini-provider/bi-marefati-stage24.mjs)
 - نسخهٔ خام فایل برای انتخاب و کپی مستقیم: [Raw JavaScript](https://raw.githubusercontent.com/Haj3in/bi-marefati-worker/stage24-gemini-provider/bi-marefati-stage24.mjs)
 - ساخت ربات تلگرام: https://t.me/BotFather
 - پنل Cloudflare: https://dash.cloudflare.com/
 - مستندات Telegram Bot API: https://core.telegram.org/bots/api
 - مستندات Cloudflare Workers: https://developers.cloudflare.com/workers/
 - ساخت API Key در OpenRouter: https://openrouter.ai/settings/keys
+- ساخت Gemini API Key در Google AI Studio: https://aistudio.google.com/apikey
 
 ## امکانات Stage 24
 
@@ -22,7 +23,7 @@
 - یادآوری‌ها، تولدها و مناسبت‌ها
 - منوی شیشه‌ای و داشبورد وضعیت
 - پاسخ مستقیم هوش مصنوعی با منشن یا Reply و امکان مشارکت خودجوش
-- انتخاب مدل از فهرست مدل‌های OpenRouter و امکان استفاده از ManageIt در صورت داشتن کلید معتبر
+- انتخاب مدل از فهرست زندهٔ OpenRouter و Google Gemini و امکان استفاده از ManageIt در صورت داشتن کلید معتبر
 - لقب دائمی اعضا با Reply روی پیام همان عضو
 - حافظهٔ محدود اعضا و یادداشت‌های ثبت‌شده توسط مالک بات
 - مدیران اختصاصی بات با سطح دسترسی محدودتر از مالک
@@ -37,9 +38,9 @@
 ۲. یک حساب Telegram و یک Bot Token از BotFather  
 ۳. یک KV namespace در Cloudflare  
 ۴. شناسهٔ عددی اکانت تلگرامی خودت برای تنظیم مالک بات  
-۵. در صورت نیاز به پاسخ هوشمند، یک API Key از OpenRouter یا سرویس ManageIt
+۵. در صورت نیاز به پاسخ هوشمند، یک API Key از OpenRouter، Google Gemini یا سرویس ManageIt
 
-برای قابلیت‌های غیرهوش مصنوعی، کلید OpenRouter یا ManageIt اجباری نیست؛ اما پاسخ‌گویی هوشمند بدون دست‌کم یک کلید معتبر AI کار نمی‌کند.
+برای قابلیت‌های غیرهوش مصنوعی، کلید OpenRouter، Gemini یا ManageIt اجباری نیست؛ اما پاسخ‌گویی هوشمند بدون دست‌کم یک کلید معتبر AI کار نمی‌کند.
 
 ---
 
@@ -65,7 +66,7 @@ Token را در GitHub، کد Worker، گروه تلگرام یا پیام عم�
 ۳. یک Worker جدید بساز؛ برای شروع می‌توانی گزینهٔ **Hello World** را انتخاب کنی.  
 ۴. نامی مثل `bi-marefati-yourname` برای Worker انتخاب و Deploy کن.  
 ۵. پس از ساخته‌شدن Worker، وارد صفحهٔ آن شو و گزینهٔ **Edit code** را باز کن.  
-۶. فایل [Stage 24](https://raw.githubusercontent.com/Haj3in/bi-marefati-worker/stage23-public-release/bi-marefati-stage23.mjs) را باز کن، همهٔ کد را انتخاب و کپی کن.  
+۶. فایل [Stage 24](https://raw.githubusercontent.com/Haj3in/bi-marefati-worker/stage24-gemini-provider/bi-marefati-stage24.mjs) را باز کن، همهٔ کد را انتخاب و کپی کن.  
 ۷. کد پیش‌فرض داخل Cloudflare را کامل پاک کن، کد Stage 24 را Paste کن و **Deploy** بزن.
 
 در پایان، Cloudflare یک آدرس شبیه این به Worker می‌دهد:
