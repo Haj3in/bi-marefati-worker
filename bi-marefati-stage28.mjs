@@ -1784,6 +1784,24 @@ async function maybeReactToMessage(env, message, config) {
 }
 async function aiAnalyticsDashboardText(env, config) {
   const day = getTehranDayKey();
+  if (config.kvMode === "economy") {
+    const stats = AI_ECONOMY_DAILY_RUNTIME.get(`${config.chatId}:${day}`) || { autoAttempts: 0, directCalls: 0, replies: 0, noReplies: 0, errors: 0, antiRepeatSuppressions: 0, reactions: 0, reactionErrors: 0 };
+    return [
+      "<b>📈 آمار موقت هوش مصنوعی</b>",
+      `روز آماری تهران: <code>${day}</code>`,
+      "حالت اقتصادی فعال است؛ آمار فقط در حافظه موقت Worker نگهداری می‌شود و ممکن است با جابه‌جایی/راه‌اندازی مجدد Worker صفر شود.",
+      "",
+      `تلاش مشارکت خودجوش: ${Number(stats.autoAttempts || 0)}`,
+      `درخواست مستقیم: ${Number(stats.directCalls || 0)}`,
+      `پاسخ‌های ارسال‌شده: ${Number(stats.replies || 0)}`,
+      `پاسخ‌های خالی: ${Number(stats.noReplies || 0)}`,
+      `خطاها: ${Number(stats.errors || 0)}`,
+      `تکرارهای حذف‌شده: ${Number(stats.antiRepeatSuppressions || 0)}`,
+      `واکنش‌ها: ${Number(stats.reactions || 0)}`,
+      "",
+      "پیام‌های تصادفی زمان‌بندی‌شده در حالت اقتصادی غیرفعال‌اند."
+    ].join("\\n");
+  }
   const stats = await readDailyAIAnalytics(env, config.chatId, day);
   const randomState = await env.DB.get(`${AI_RANDOM_DAILY_PREFIX}${config.chatId}:${day}`, "json");
   const randomSent = Number(randomState?.sent || 0);
@@ -3527,7 +3545,7 @@ async function handleCallback(env, query) {
   const action = String(query.data || "").replace(/^bm:/, "");
   const ownerOnlyActions = [
     "settings", "pause", "resume", "reset_confirm", "reset_yes",
-    "interaction", "ai_provider", "ai_models", "ai_models_refresh",
+    "interaction", "kv_mode", "ai_provider", "ai_models", "ai_models_refresh",
     "interaction_toggle_master", "interaction_toggle_call", "interaction_toggle_auto", "interaction_toggle_smart", "interaction_toggle_reactions", "auto_chance", "random_daily", "behavior_mode", "ai_analytics",
     "nickname_manage", "nickname_mode", "ai_tone"
   ];
@@ -4404,6 +4422,9 @@ export default {
         const update = await request.json();
 
         if (update.message) {
+          // Warm the group configuration cache before the optional member registry.
+          // In economy mode this lets ordinary messages bypass member-registry KV reads/writes.
+          try { await requireBoundGroup(env, update.message); } catch (configError) { console.warn("Group config cache warmup failed:", String(configError?.message || configError)); }
           try {
             await registerKnownMember(env, update.message);
           } catch (memberError) {
@@ -4471,40 +4492,3 @@ export default {
         providerFallbackDelayMs: PROVIDER_FALLBACK_DELAY_MS,
         aiModelSelection: true,
         aiModelCatalog: "OpenRouter and Google Gemini live model APIs with KV cache",
-        autoParticipation: true,
-        smartParticipation: true,
-        smartParticipationDefault: true,
-        liveMessageReactions: true,
-        behaviorModes: Object.keys(AI_BEHAVIOR_MODES),
-        aiAnalyticsDashboard: true,
-        dailyAnalyticsPrivacySafe: true,
-        autoParticipationDefault: true,
-        autoParticipationChanceOptions: AI_AUTO_REPLY_CHANCES,
-        autoParticipationMaxAttemptsPerGroupPerDay: AI_AUTO_GROUP_DAILY_LIMIT,
-        randomMessagesPerDayOptions: [0, 5, 7, 10],
-        autoParticipationGlobalLimit: "unlimited",
-        autoParticipationLimitsSeparate: true,
-        directCallDailyLimit: "unlimited",
-        directCallCooldown: "none",
-        openRouterModelsRefreshable: true,
-        openRouterModelsRefreshIntervalHours: OPENROUTER_MODEL_CACHE_TTL_MS / 3600000,
-        geminiModelCatalog: "Google Gemini OpenAI-compatible models API with KV cache",
-        geminiModelsRefreshable: true,
-        geminiModelsRefreshIntervalHours: GEMINI_MODEL_CACHE_TTL_MS / 3600000,
-        reminderTimezone: TEHRAN_TZ,
-        calendar: "jalali"
-      });
-    }
-
-    return new Response("Bi Marefati Bot is running.");
-  },
-
-  async scheduled(controller, env) {
-    try {
-      await scheduledTask(controller, env);
-    } catch (error) {
-      console.error("Scheduled task failed:", error);
-      throw error;
-    }
-  }
-};
