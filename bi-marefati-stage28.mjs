@@ -1874,19 +1874,26 @@ async function handleInteractionMessage(env, message, updateId = null) {
   const activityCount = recordGroupActivity(message);
   const callEnabled = config.callResponseEnabled !== false;
   const autoEnabled = config.autoParticipationEnabled === true;
-  if (!callEnabled && !autoEnabled) return false;
+  const reactionEnabled = config.autoReactionsEnabled !== false;
+  if (!callEnabled && !autoEnabled && !reactionEnabled) return false;
+
   let identity = null;
-  if (config.botUserId) identity = { id: Number(config.botUserId), username: config.botUsername || null };
-  else {
-    try { identity = await ensureBotIdentity(env, config); }
-    catch (error) { console.error("Could not load bot identity for interaction:", error); if (callEnabled) return false; }
+  if (callEnabled || autoEnabled) {
+    if (config.botUserId) identity = { id: Number(config.botUserId), username: config.botUsername || null };
+    else {
+      try { identity = await ensureBotIdentity(env, config); }
+      catch (error) { console.error("Could not load bot identity for interaction:", error); if (callEnabled) return false; }
+    }
   }
   const wasCalled = identity ? isBotCalled(message, identity) : false;
   if (wasCalled) { if (!callEnabled) return false; return runInteractionAI(env, message, updateId, config, "called"); }
-  if (!autoEnabled || !isEligibleForAutoParticipation(message)) return false;
+
+  const reacted = reactionEnabled ? await maybeReactToMessage(env, message, config) : false;
+  if (!autoEnabled || !isEligibleForAutoParticipation(message)) return reacted;
   const chance = smartParticipationChance(config, message, activityCount);
-  if (!chance || Math.random() >= chance) return false;
-  return runInteractionAI(env, message, updateId, config, "auto");
+  if (!chance || Math.random() >= chance) return reacted;
+  const handled = await runInteractionAI(env, message, updateId, config, "auto");
+  return handled || reacted;
 }
 // -------------------------
 // Reminders (Jalali calendar / Tehran time)
