@@ -1188,6 +1188,35 @@ async function requestManageIt(env, messages, selectedModel, mode) {
 }
 
 
+async function requestGemini(env, messages, selectedModel, mode) {
+  if (!env.GEMINI_API_KEY) throw new Error("GEMINI_API_KEY secret is not configured");
+  const model = /^[a-zA-Z0-9._-]{3,100}$/.test(String(selectedModel || ""))
+    ? String(selectedModel)
+    : GEMINI_DEFAULT_MODEL;
+  const result = await postChatCompletion(
+    GEMINI_CHAT_COMPLETIONS_URL,
+    {
+      "Authorization": "Bearer " + env.GEMINI_API_KEY,
+      "Content-Type": "application/json"
+    },
+    {
+      model,
+      messages,
+      max_tokens: mode === "auto" ? 180 : 420,
+      stream: false
+    },
+    "Google Gemini (" + model + ")",
+    GEMINI_REQUEST_TIMEOUT_MS
+  );
+  console.log("Gemini AI response received:", {
+    requestedModel: model,
+    responseModel: result.responseModel,
+    finishReason: result.finishReason
+  });
+  return result.answer;
+}
+
+
 // -------------------------
 // AI provider diagnostics (/aitest)
 // -------------------------
@@ -1269,6 +1298,27 @@ async function runManageItDiagnostic(env, config) {
   };
 }
 
+async function runGeminiDiagnostic(env, config) {
+  if (!env.GEMINI_API_KEY) {
+    return { provider: "Google Gemini", ok: false, error: "GEMINI_API_KEY در Cloudflare تنظیم نشده است." };
+  }
+  const selectedModel = config.geminiModel ||
+    (config.aiProvider === "gemini" ? config.aiModel : null) ||
+    GEMINI_DEFAULT_MODEL;
+  const messages = [
+    { role: "system", content: "You are a connectivity test. Reply briefly in Persian. Do not explain." },
+    { role: "user", content: "فقط بنویس: اتصال Gemini موفق است." }
+  ];
+  const result = await requestGemini(env, messages, selectedModel, "called");
+  return {
+    provider: "Google Gemini",
+    ok: true,
+    requestedModel: selectedModel,
+    responseModel: result.responseModel,
+    answer: result.answer
+  };
+}
+
 function renderAiDiagnosticResult(result) {
   if (!result.ok) {
     return `❌ <b>${escapeHtml(result.provider)}:</b> ${escapeHtml(formatAiDiagnosticError(new Error(result.error)))}`;
@@ -1281,25 +1331,30 @@ function renderAiDiagnosticResult(result) {
 }
 
 async function runAiDiagnostics(env, chatId, config) {
-  await sendText(env, chatId, "🧪 <b>تست اتصال هوش مصنوعی شروع شد.</b>\nهر سرویس جداگانه آزمایش می‌شود؛ این تست دو درخواست کوتاه به API می‌فرستد.");
+  await sendText(env, chatId, "🧪 <b>تست اتصال هوش مصنوعی شروع شد.</b>\nهر سرویس جداگانه آزمایش می‌شود؛ برای هر سرویس دارای کلید یک درخواست کوتاه به API می‌فرستد.");
 
+  const tests = [runOpenRouterDiagnostic, runManageItDiagnostic, runGeminiDiagnostic];
   const results = [];
-  for (const test of [runOpenRouterDiagnostic, runManageItDiagnostic]) {
+  for (const test of tests) {
     try {
       results.push(await test(env, config));
     } catch (error) {
-      const provider = test === runOpenRouterDiagnostic ? "OpenRouter" : "ManageIt";
+      const provider = test === runOpenRouterDiagnostic
+        ? "OpenRouter"
+        : test === runManageItDiagnostic
+          ? "ManageIt"
+          : "Google Gemini";
       const details = formatAiDiagnosticError(error);
-      console.error(`AI diagnostic failed (${provider}):`, details);
+      console.error("AI diagnostic failed:", provider, details);
       results.push({ provider, ok: false, error: details });
     }
   }
 
   const successCount = results.filter((item) => item.ok).length;
-  const heading = successCount === 2
-    ? "🟢 هر دو سرویس پاسخ دادند."
-    : successCount === 1
-      ? "🟡 فقط یک سرویس پاسخ داد."
+  const heading = successCount === 3
+    ? "🟢 هر سه سرویس پاسخ دادند."
+    : successCount > 0
+      ? "🟡 " + successCount + " سرویس از ۳ سرویس پاسخ داد."
       : "🔴 هیچ‌کدام پاسخ معتبر ندادند.";
   const body = [heading, "", ...results.map(renderAiDiagnosticResult)].join("\n\n");
   await sendText(env, chatId, `<b>نتیجه تست اتصال AI</b>\n\n${body}`);
@@ -1343,56 +1398,69 @@ async function generateAIReply(env, message, config, mode = "called") {
     { role: "system", content: buildAISystemPrompt() },
     { role: "user", content: userContent }
   ];
-  const primary = config.aiProvider === "manageit" ? "manageit" : "openrouter";
-  const openRouterModel = config.openRouterModel || (primary === "openrouter" ? config.aiModel : null) || OPENROUTER_DEFAULT_MODEL;
-  const manageItModel = config.manageItModel || (primary === "manageit" ? config.aiModel : null) || MANAGEIT_DEFAULT_MODEL;
+  const providerOrder = ["openrouter", "manageit", "gemini"];
+  const primary = providerOrder.includes(config.aiProvider) ? config.aiProvider : "openrouter";
+  const selectedModels = {
+    openrouter: config.openRouterModel || (primary === "openrouter" ? config.aiModel : null) || OPENROUTER_DEFAULT_MODEL,
+    manageit: config.manageItModel || (primary === "manageit" ? config.aiModel : null) || MANAGEIT_DEFAULT_MODEL,
+    gemini: config.geminiModel || (primary === "gemini" ? config.aiModel : null) || GEMINI_DEFAULT_MODEL
+  };
+  const providerHasKey = (provider) => provider === "openrouter"
+    ? Boolean(env.OPENROUTER_API_KEY)
+    : provider === "manageit"
+      ? Boolean(env.MANAGEIT_API_KEY)
+      : Boolean(env.GEMINI_API_KEY);
   const errors = [];
 
   const attempt = async (provider) => {
     if (provider === "openrouter") {
-      const result = await requestOpenRouter(env, messages, openRouterModel, mode);
-      return result.answer.replace(/^`+|`+$/g, "").trim();
+      const result = await requestOpenRouter(env, messages, selectedModels.openrouter, mode);
+      return result.answer.replace(/^\`+|^\`+$/g, "").trim();
     }
-    const answer = await requestManageIt(env, messages, manageItModel, mode);
-    return answer.replace(/^`+|`+$/g, "").trim();
+    if (provider === "manageit") {
+      const answer = await requestManageIt(env, messages, selectedModels.manageit, mode);
+      return answer.replace(/^\`+|^\`+$/g, "").trim();
+    }
+    const answer = await requestGemini(env, messages, selectedModels.gemini, mode);
+    return answer.replace(/^\`+|^\`+$/g, "").trim();
   };
 
-  const secondary = primary === "openrouter" ? "manageit" : "openrouter";
-  try {
-    const answer = await attempt(primary);
-    if (mode === "auto" && answer === AI_NO_REPLY_TOKEN) return null;
-    await commitMomentaryNicknamePermission(env, nicknamePermission);
-    console.log("AI primary provider succeeded:", { provider: primary });
-    return escapeTelegramHtml(answer);
-  } catch (error) {
-    const details = String(error?.message || error);
-    errors.push(`${primary}: ${details}`);
-    console.error("AI primary provider failed:", { provider: primary, message: details, status: error?.status || null, retryAfterSeconds: error?.retryAfterSeconds || null });
+  const tryProvider = async (provider, label) => {
+    try {
+      const answer = await attempt(provider);
+      if (mode === "auto" && answer === AI_NO_REPLY_TOKEN) return { noReply: true };
+      await commitMomentaryNicknamePermission(env, nicknamePermission);
+      console.log("AI provider succeeded:", label, { provider, model: selectedModels[provider] });
+      return { answer: escapeTelegramHtml(answer) };
+    } catch (error) {
+      const details = String(error?.message || error);
+      errors.push(provider + ": " + details);
+      console.error("AI provider failed:", label, {
+        provider,
+        message: details,
+        status: error?.status || null,
+        retryAfterSeconds: error?.retryAfterSeconds || null
+      });
+      return null;
+    }
+  };
+
+  const primaryResult = await tryProvider(primary, "primary");
+  if (primaryResult?.noReply) return null;
+  if (primaryResult?.answer) return primaryResult.answer;
+
+  const fallbackProviders = providerOrder.filter((provider) => provider !== primary && providerHasKey(provider));
+  for (const provider of fallbackProviders) {
+    console.log("AI waiting before fallback provider:", { provider, delayMs: PROVIDER_FALLBACK_DELAY_MS });
+    await delay(PROVIDER_FALLBACK_DELAY_MS);
+    const fallbackResult = await tryProvider(provider, "fallback");
+    if (fallbackResult?.noReply) return null;
+    if (fallbackResult?.answer) return fallbackResult.answer;
   }
 
-  const secondaryHasKey = secondary === "openrouter" ? Boolean(env.OPENROUTER_API_KEY) : Boolean(env.MANAGEIT_API_KEY);
-  if (!secondaryHasKey) {
-    errors.push(`${secondary}: API key secret is not configured`);
-    throw new Error(errors.join(" | ").slice(0, 1200));
-  }
-
-  // A deliberate pause prevents an immediate provider switch and gives transient routing a moment to settle.
-  console.log("AI waiting before secondary provider:", { provider: secondary, delayMs: PROVIDER_FALLBACK_DELAY_MS });
-  await delay(PROVIDER_FALLBACK_DELAY_MS);
-
-  try {
-    const answer = await attempt(secondary);
-    if (mode === "auto" && answer === AI_NO_REPLY_TOKEN) return null;
-    await commitMomentaryNicknamePermission(env, nicknamePermission);
-    console.log("AI secondary provider succeeded:", { provider: secondary });
-    return escapeTelegramHtml(answer);
-  } catch (error) {
-    const details = String(error?.message || error);
-    errors.push(`${secondary}: ${details}`);
-    console.error("AI secondary provider failed:", { provider: secondary, message: details, status: error?.status || null, retryAfterSeconds: error?.retryAfterSeconds || null });
-  }
-
-  throw new Error(errors.join(" | ").slice(0, 1600));
+  const missingProviders = providerOrder.filter((provider) => provider !== primary && !providerHasKey(provider));
+  for (const provider of missingProviders) errors.push(provider + ": API key secret is not configured");
+  throw new Error(errors.join(" | ").slice(0, 1800));
 }
 
 function getTehranDayKey(now = new Date()) {
