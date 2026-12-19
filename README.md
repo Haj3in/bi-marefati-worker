@@ -7,8 +7,8 @@
 ## فایل‌ها و لینک‌ها
 
 - مخزن GitHub: https://github.com/Haj3in/bi-marefati-worker
-- فایل کامل Worker برای کپی‌کردن: [bi-marefati-stage26.mjs](https://github.com/Haj3in/bi-marefati-worker/blob/main/bi-marefati-stage25.mjs)
-- نسخهٔ خام فایل برای انتخاب و کپی مستقیم: [Raw JavaScript](https://raw.githubusercontent.com/Haj3in/bi-marefati-worker/main/bi-marefati-stage25.mjs)
+- فایل کامل Worker برای کپی‌کردن: [bi-marefati-stage26.mjs](https://github.com/Haj3in/bi-marefati-worker/blob/main/bi-marefati-stage26.mjs)
+- نسخهٔ خام فایل برای انتخاب و کپی مستقیم: [Raw JavaScript](https://raw.githubusercontent.com/Haj3in/bi-marefati-worker/main/bi-marefati-stage26.mjs)
 - ساخت ربات تلگرام: https://t.me/BotFather
 - پنل Cloudflare: https://dash.cloudflare.com/
 - مستندات Telegram Bot API: https://core.telegram.org/bots/api
@@ -31,7 +31,7 @@
 در Stage 26 دو رفتار مستقل در تنظیمات **رفتار و تعامل** قابل تنظیم شده‌اند:
 
 - **احتمال پاسخ خودجوش:** مالک گروه می‌تواند احتمال بررسی و پاسخ به پیام‌های واجد شرایط را روی ۷٪، ۱۵٪ یا ۲۳٪ بگذارد. در درصد بالاتر، دستور مدل نیز کمتر سخت‌گیرانه است تا به شوخی‌ها و بحث‌های مرتبط بیشتر واکنش نشان دهد. برای جلوگیری از ورود بی‌ربط، پیام‌های نامرتبط یا حساس همچنان باید نادیده گرفته شوند.
-- **پیام آغازگر روزانه:** بات می‌تواند خودش و بدون منشن یا Reply، روزانه ۵، ۷ یا ۱۰ پیام کوتاه در زمان‌های پراکنده بین ساعت ۸ تا ۲۳ تهران شروع کند. پیام‌ها با AI ساخته می‌شوند؛ اگر سرویس هوش مصنوعی در دسترس نباشد یا مدل پاسخ ندهد، ممکن است تعداد واقعی کمتر از مقدار انتخاب‌شده شود.
+- **پیام آغازگر روزانه:** بات می‌تواند خودش و بدون منشن یا Reply، روزانه ۵، ۷ یا ۱۰ پیام کوتاه در زمان‌های پراکنده بین ساعت ۸ تا ۲۳ تهران شروع کند؛ امکان خاموش‌کردن این قابلیت هم وجود دارد. پیام‌ها با AI ساخته می‌شوند؛ اگر سرویس هوش مصنوعی در دسترس نباشد یا مدل پاسخ ندهد، ممکن است تعداد واقعی کمتر از مقدار انتخاب‌شده شود.
 - مشارکت خودجوش روی پیام‌های اعضا و پیام‌های آغازگر زمان‌بندی‌شده دو مسیر جدا هستند؛ تنظیم احتمال فقط روی مسیر اول اثر دارد.
 
 هر دو گزینه از مسیر `/menu` → **رفتار و تعامل** در دسترس‌اند و تغییرشان فقط در اختیار مالک اصلی بات است.
@@ -94,7 +94,7 @@ Token را در GitHub، کد Worker، گروه تلگرام یا پیام عم�
 ۳. یک Worker جدید بساز؛ برای شروع می‌توانی گزینهٔ **Hello World** را انتخاب کنی.  
 ۴. نامی مثل `bi-marefati-yourname` برای Worker انتخاب و Deploy کن.  
 ۵. پس از ساخته‌شدن Worker، وارد صفحهٔ آن شو و گزینهٔ **Edit code** را باز کن.  
-۶. فایل [Stage 26](https://raw.githubusercontent.com/Haj3in/bi-marefati-worker/main/bi-marefati-stage25.mjs) را باز کن، همهٔ کد را انتخاب و کپی کن.  
+۶. فایل [Stage 26](https://raw.githubusercontent.com/Haj3in/bi-marefati-worker/main/bi-marefati-stage26.mjs) را باز کن، همهٔ کد را انتخاب و کپی کن.  
 ۷. کد پیش‌فرض داخل Cloudflare را کامل پاک کن، کد Stage 25 را Paste کن و **Deploy** بزن.
 
 در پایان، Cloudflare یک آدرس شبیه این به Worker می‌دهد:
