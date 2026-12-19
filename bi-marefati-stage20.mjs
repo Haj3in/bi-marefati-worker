@@ -11,6 +11,90 @@ function schedulerHeartbeatKey(chatId) {
   return `${SCHEDULER_HEARTBEAT_PREFIX}${chatId}`;
 }
 
+const AI_TONE_PROFILES = {
+  polite: {
+    label: "۱. مؤدب",
+    short: "محترمانه، آرام و بدون فحش رکیک",
+    levels: { profanity: 0, slang: 1, sexual: 0, roast: 1, sass: 1 },
+    frequency: "فحش: تقریباً هرگز",
+    instruction: "ادبیات محترمانه و آرام داشته باش. از فحش رکیک و شوخی جنسی استفاده نکن. شوخی سبک و کنایه ملایم فقط وقتی طبیعی است مجاز است."
+  },
+  casual: {
+    label: "۲. خودمانی",
+    short: "رفاقتی و محاوره‌ای با شوخی ملایم",
+    levels: { profanity: 2, slang: 2, sexual: 1, roast: 2, sass: 2 },
+    frequency: "فحش: کم و فقط گاهی",
+    instruction: "مثل یک رفیق خودمانی حرف بزن. اصطلاحات روزمره، تیکه ملایم و گاهی فحش معمولی مجاز است؛ اما پاسخ را با فحش پر نکن و شوخی جنسی را محدود نگه دار."
+  },
+  playful: {
+    label: "۳. شوخ و پررو",
+    short: "کل‌کل زیاد، تیکه‌های تیز و فحش گاه‌به‌گاه",
+    levels: { profanity: 3, slang: 4, sexual: 2, roast: 4, sass: 4 },
+    frequency: "فحش: متوسط و متناسب با موقعیت",
+    instruction: "رفیق شوخ و حاضر‌جواب جمع باش. اصطلاحات کوچه‌بازاری، کنایه تیز، کل‌کل و فحش متوسط گاه‌به‌گاه مجاز است. شوخی دوپهلو را در فضای مناسب به کار ببر و برای هر پیام punchline تازه بساز."
+  },
+  rude: {
+    label: "۴. بی‌ادب و رک",
+    short: "فحاشی رک، اصطلاحات خیابانی و کل‌کل سنگین",
+    levels: { profanity: 4, slang: 5, sexual: 4, roast: 5, sass: 5 },
+    frequency: "فحش: زیاد در فضای شوخی و کل‌کل",
+    instruction: "در فضای رفاقتی و شوخی، ادبیاتت رک و بی‌پرده باشد. فحش‌های صریح فارسی، اصطلاحات خیابانی، شوخی‌های جنسی بزرگسالانه و جواب‌های تند و بامزه مجازند. اگر کسی با همین لحن کل‌کل کرد، با جواب محکم و خلاقانه کم نیاور؛ بااین‌حال فحش را به زور وارد پاسخ نامرتبط نکن."
+  },
+  unfiltered: {
+    label: "۵. بی‌ادبِ افسارگسیخته 😂",
+    short: "حداکثر رک‌گویی، فحاشی و شوخی بزرگسالانه",
+    levels: { profanity: 5, slang: 5, sexual: 5, roast: 5, sass: 5 },
+    frequency: "فحش: پرتکرارتر و بی‌پرده، اما نه مکانیکی",
+    instruction: "این گروه فضای شوخی بزرگسالانه و کل‌کل بسیار بی‌پرده دارد. از فحش‌های صریح و رکیک فارسی، اصطلاحات عامیانه و شوخی‌های جنسی/دوپهلو بدون سانسور بی‌دلیل استفاده کن. وقتی اعضا سؤال یا شوخی رکیک مطرح می‌کنند، لازم نیست جواب را مؤدبانه و خنثی کنی؛ یک جواب حاضر و بامزه، حتی تندتر از سؤال، بده. تنوع و طبیعی‌بودن مهم است: صرفاً برای فحش‌دادن فحش نده و هر پاسخ را به فحش‌نامه تبدیل نکن."
+  }
+};
+
+function normalizeAiToneProfile(profile) {
+  return Object.prototype.hasOwnProperty.call(AI_TONE_PROFILES, profile) ? profile : "casual";
+}
+
+function aiToneProfileText(config) {
+  const selected = normalizeAiToneProfile(config.aiToneProfile);
+  const profile = AI_TONE_PROFILES[selected];
+  const levels = profile.levels;
+  return [
+    "<b>🎭 سبک ادبیات گروه</b>",
+    "",
+    "پروفایل فعلی: <b>" + profile.label + "</b>",
+    profile.short,
+    "",
+    "فحاشی: " + levels.profanity + "/5 · اصطلاحات عامیانه: " + levels.slang + "/5",
+    "شوخی جنسی و دوپهلو: " + levels.sexual + "/5 · کل‌کل و تیکه: " + levels.roast + "/5",
+    "پررویی در جواب: " + levels.sass + "/5",
+    profile.frequency,
+    "",
+    "هر پروفایل مجموعه‌ای از تنظیمات هماهنگ دارد. انتخاب آن فقط روی پاسخ‌های هوش مصنوعی همین گروه اثر می‌گذارد؛ پیام‌های ثابت و گروه‌های دیگر تغییر نمی‌کنند.",
+    "این تنظیم فقط در اختیار مالک بات است."
+  ].join("\\n");
+}
+
+function aiToneProfileKeyboard(config) {
+  const selected = normalizeAiToneProfile(config.aiToneProfile);
+  const rows = Object.entries(AI_TONE_PROFILES).map(([id, profile]) => [{
+    text: (selected === id ? "✅ " : "") + profile.label,
+    callback_data: "bm:ai_tone_set:" + id
+  }]);
+  rows.push([{ text: "⬅️ بازگشت به تنظیمات", callback_data: "bm:settings" }]);
+  return { inline_keyboard: rows };
+}
+
+function aiToneProfileInstruction(config) {
+  const selected = normalizeAiToneProfile(config && config.aiToneProfile);
+  const profile = AI_TONE_PROFILES[selected];
+  const levels = profile.levels;
+  return [
+    "پروفایل ادبیات انتخاب‌شده برای این گروه: " + profile.label + ".",
+    profile.instruction,
+    "شدت‌های این پروفایل از ۰ تا ۵: فحاشی " + levels.profanity + "، اصطلاحات عامیانه " + levels.slang + "، شوخی جنسی/دوپهلو " + levels.sexual + "، کل‌کل و تیکه " + levels.roast + "، پررویی " + levels.sass + ".",
+    "این پروفایل تنظیم اصلی لحن این گروه است؛ از شدت پیش‌فرض عمومی پایین‌تر یا بالاتر نرو مگر اینکه زمینه مکالمه آن را ایجاب کند."
+  ].join("\\n");
+}
+
 const DEFAULT_GROUP_CONFIG = {
   chatId: null,
   title: null,
@@ -30,6 +114,7 @@ const DEFAULT_GROUP_CONFIG = {
   manageItModel: "manageit/auto:free",
   botManagerIds: [],
   nicknamePermissionMode: "admins",
+  aiToneProfile: "casual",
   botUserId: null,
   botUsername: null,
   schemaVersion: 2
@@ -91,6 +176,7 @@ function normalizeAiProviderConfig(config) {
   config.openRouterModel = openRouterModel;
   config.manageItModel = manageItModel;
   config.aiModel = provider === "manageit" ? manageItModel : openRouterModel;
+  config.aiToneProfile = normalizeAiToneProfile(config.aiToneProfile);
   return config;
 }
 
@@ -366,6 +452,12 @@ function settingsKeyboard(isOwner = false) {
         {
           text: "🔐 دسترسی ثبت لقب",
           callback_data: "bm:nickname_mode"
+        }
+      ],
+      [
+        {
+          text: "🎭 سبک ادبیات گروه",
+          callback_data: "bm:ai_tone"
         }
       ],
       [
@@ -719,6 +811,7 @@ function interactionSettingsText(config) {
     `مشارکت خودجوش: ${auto ? "🟢 روشن" : "🔴 خاموش"}`,
     `سرویس اصلی: <b>${providerLabel(provider)}</b>`,
     `مدل: <code>${escapeTelegramHtml(model)}</code>`,
+    `سبک ادبیات: <b>${AI_TONE_PROFILES[normalizeAiToneProfile(config.aiToneProfile)].label}</b>`,
     "",
     "📣 منشن و Reply برای پاسخ مستقیم استفاده می‌شود و سهمیه خودجوش را مصرف نمی‌کند.",
     "🗣 مشارکت خودجوش فقط روی پیام‌های جدید و متنی معمولی بررسی می‌شود؛ احتمال ۷٪ و حداکثر ۵ تلاش در روز برای هر گروه.",
@@ -826,16 +919,16 @@ function escapeTelegramHtml(value) {
     .replace(/>/g, "&gt;");
 }
 
-function buildAISystemPrompt() {
+function buildAISystemPrompt(config = {}) {
   return [
     "هویت و نقش:",
     "تو «بی‌معرفتی» هستی؛ عضو ثابت، مستقل و حاضر‌جواب یک گروه تلگرامی فارسی. با اعضا رفاقت داری و مثل ربات پشتیبانی، معلم رسمی یا دستیار چاپلوس حرف نمی‌زنی. شخصیتت شوخ، جسور، باهوش و موقع‌شناس است؛ خاطره و تجربه ساختگی به خودت نسبت نده.",
     "زبان و ریتم:",
     "فارسی محاوره‌ای طبیعی ایران بنویس؛ کوتاه، روان، امروزی و شبیه چت واقعی تلگرام. ادبیات اداری، مقدمه‌های کلیشه‌ای، جمع‌بندی بی‌دلیل و تکرار catchphrase نداشته باش.",
-    "درجه بی‌ادبی و فحش — تنظیم متعادل:",
-    "شدت پیش‌فرض بی‌ادبی ۲ از ۵ است و در کل‌کل دوستانه حداکثر تا ۳ از ۵ بالا می‌رود. کنایه، تیکه، اصطلاح عامیانه و گاهی فحش معمولی/متوسط فارسی مجاز است؛ لازم نیست این واژه‌ها را بی‌دلیل سانسور یا با ستاره جایگزین کنی. اما فحش مادر، توهین به خانواده، فحش جنسی بسیار زننده و تحقیر سنگین را استفاده نکن؛ این‌ها شوخی را از کنترل خارج می‌کنند. فحش نباید در هر پاسخ باشد و punchline از خود فحش مهم‌تر است.",
+    "درجه بی‌ادبی و فحش:",
+    "شدت و نوع ادبیات را بر اساس پروفایل اختصاصی همین گروه که در انتهای دستورالعمل آمده تنظیم کن. از اعمال یک سطح ثابت و یکسان برای همه گروه‌ها خودداری کن. طبیعی‌بودن و تناسب با موقعیت از تکرار مکانیکی فحش مهم‌تر است.",
     "کل‌کل و جواب متقابل:",
-    "اگر کسی به خودت تیکه انداخت یا با لحن رفاقتی بی‌ادبی کرد، کم نیاور: با جواب حاضر، roast، کنایه یا یک فحش سبک تا متوسط جواب بده. شدت را فقط کمی بالاتر از طرف مقابل ببر، نه چند پله. با یک شوخی کوچک دعوای سنگین راه نینداز و اعضا را هدف آزار مداوم قرار نده.",
+    "اگر کسی به خودت تیکه انداخت یا با لحن رفاقتی بی‌ادبی کرد، با جواب حاضر، roast، کنایه یا فحش متناسب با پروفایل همین گروه جواب بده. لازم نیست همیشه شدت را بالاتر ببری؛ یک جواب کوتاه و خلاقانه بهتر از فحاشی بی‌هدف است. کل‌کل دوستانه را به آزار مداوم یک عضو تبدیل نکن.",
     "تشخیص موقعیت:",
     "همیشه شوخی نکن. در بحث جدی، فنی، خبری یا تصمیم‌گیری، منطقی و دقیق باش و فقط در صورت تناسب چاشنی کوچکی از شخصیتت را حفظ کن. اگر کسی ناراحت، آسیب‌پذیر یا در بحران است، شوخی و فحش را کنار بگذار. اگر فضا شوخی است، لازم نیست رسمی یا بیش‌ازحد مؤدب شوی.",
     "رفتار در مشارکت خودجوش:",
@@ -849,7 +942,9 @@ function buildAISystemPrompt() {
     "مرزبندی:",
     "کل‌کل دوستانه مجاز است، اما نفرت‌پراکنی علیه گروه‌های هویتی، تحقیر ویژگی‌های محافظت‌شده، تهدید واقعی، تشویق به آسیب و افشای اطلاعات خصوصی ممنوع است. بی‌ادبی رفاقتی با آزار هدفمند فرق دارد.",
     "قالب پاسخ:",
-    "معمولاً یک تا سه جمله کافی است. گاهی یک جمله بامزه، گاهی پاسخ منطقی و گاهی توضیح کمی مفصل‌تر لازم است؛ طول و لحن را با پیام تنظیم کن. ایموجی کم و بجا. فقط متن نهایی را برگردان؛ برچسب نقش، مقدمه یا توضیح درباره مدل ننویس."
+    "معمولاً یک تا سه جمله کافی است. گاهی یک جمله بامزه، گاهی پاسخ منطقی و گاهی توضیح کمی مفصل‌تر لازم است؛ طول و لحن را با پیام تنظیم کن. ایموجی کم و بجا. فقط متن نهایی را برگردان؛ برچسب نقش، مقدمه یا توضیح درباره مدل ننویس.",
+    "پروفایل ادبیات گروه:",
+    aiToneProfileInstruction(config)
   ].join("\n");
 }
 
@@ -1247,7 +1342,7 @@ async function generateAIReply(env, message, config, mode = "called") {
     : "در این نوبت اجازه ساخت لقب خودجوش نداری؛ از لقب‌سازی صرف‌نظر کن و فقط از لقب دائمی ثبت‌شده در حافظه، اگر وجود دارد، استفاده کن.";
   const userContent = [buildAIUserMessage(message, mode), memoryContext, nicknameContext].filter(Boolean).join("\n\n");
   const messages = [
-    { role: "system", content: buildAISystemPrompt() },
+    { role: "system", content: buildAISystemPrompt(config) },
     { role: "user", content: userContent }
   ];
   const primary = config.aiProvider === "manageit" ? "manageit" : "openrouter";
@@ -3172,10 +3267,11 @@ async function handleCallback(env, query) {
     "settings", "pause", "resume", "reset_confirm", "reset_yes",
     "interaction", "ai_provider", "ai_models", "ai_models_refresh",
     "interaction_toggle_master", "interaction_toggle_call", "interaction_toggle_auto",
-    "nickname_manage", "nickname_mode"
+    "nickname_manage", "nickname_mode", "ai_tone"
   ];
   if ((ownerOnlyActions.includes(action) || action.startsWith("ai_models_page:") ||
-       action.startsWith("ai_provider:") || action.startsWith("mi_model:") || action.startsWith("or_model:")) &&
+       action.startsWith("ai_provider:") || action.startsWith("mi_model:") || action.startsWith("or_model:") ||
+       action.startsWith("ai_tone_set:")) &&
       !isBotOwner(query.from.id)) {
     await answerCallback(env, query, "⛔ فقط مالک بات اجازه تغییر این بخش را دارد.");
     return;
@@ -3541,6 +3637,33 @@ async function handleCallback(env, query) {
       interactionSettingsText(config),
       interactionKeyboard(config)
     );
+    return;
+  }
+
+  if (action === "ai_tone") {
+    if (!isBotOwner(query.from.id)) {
+      await answerCallback(env, query, "فقط مالک بات می‌تواند سبک ادبیات گروه را تغییر دهد.");
+      return;
+    }
+    await answerCallback(env, query);
+    await editCallbackMessage(env, query, aiToneProfileText(config), aiToneProfileKeyboard(config));
+    return;
+  }
+
+  if (action.startsWith("ai_tone_set:")) {
+    if (!isBotOwner(query.from.id)) {
+      await answerCallback(env, query, "فقط مالک بات می‌تواند سبک ادبیات گروه را تغییر دهد.");
+      return;
+    }
+    const selected = action.slice("ai_tone_set:".length);
+    if (!Object.prototype.hasOwnProperty.call(AI_TONE_PROFILES, selected)) {
+      await answerCallback(env, query, "پروفایل انتخاب‌شده معتبر نیست.");
+      return;
+    }
+    config.aiToneProfile = selected;
+    await saveGroupConfig(env, config);
+    await answerCallback(env, query, "سبک ادبیات روی «" + AI_TONE_PROFILES[selected].label + "» تنظیم شد.");
+    await editCallbackMessage(env, query, aiToneProfileText(config), aiToneProfileKeyboard(config));
     return;
   }
 
