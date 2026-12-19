@@ -906,7 +906,7 @@ function interactionKeyboard(config) {
       [{ text: `📣 پاسخ هوشمند به منشن و ریپلای: ${onOff(config.callResponseEnabled !== false)}`, callback_data: "bm:interaction_toggle_call" }],
       [{ text: `🗣 مشارکت خودجوش: ${onOff(config.autoParticipationEnabled === true)}`, callback_data: "bm:interaction_toggle_auto" }],
       [{ text: `🎯 احتمال پاسخ خودجوش: ${Math.round(Number(config.autoParticipationChance || AI_AUTO_DEFAULT_REPLY_CHANCE) * 100)}٪`, callback_data: "bm:auto_chance" }],
-      [{ text: `🎲 پیام تصادفی روزانه: ${Number(config.randomMessagesPerDay || 5)} بار`, callback_data: "bm:random_daily" }],
+      [{ text: `🎲 پیام تصادفی روزانه: ${Number(config.randomMessagesPerDay ?? 5)} بار`, callback_data: "bm:random_daily" }],
       [{ text: `🧠 هوشمندی مشارکت: ${onOff(config.smartParticipationEnabled !== false)}`, callback_data: "bm:interaction_toggle_smart" }],
       [{ text: `✨ واکنش ایموجی: ${onOff(config.autoReactionsEnabled !== false)}`, callback_data: "bm:interaction_toggle_reactions" }],
       [{ text: `🎛 حالت رفتاری: ${(AI_BEHAVIOR_MODES[config.interactionBehaviorMode] || AI_BEHAVIOR_MODES.balanced).label}`, callback_data: "bm:behavior_mode" }],
@@ -942,7 +942,7 @@ function interactionSettingsText(config) {
     "",
     "📣 منشن و Reply برای پاسخ مستقیم استفاده می‌شود و سهمیه خودجوش را مصرف نمی‌کند.",
     `🗣 مشارکت خودجوش: احتمال ${Math.round(Number(config.autoParticipationChance || AI_AUTO_DEFAULT_REPLY_CHANCE) * 100)}٪؛ سقف ${AI_AUTO_GROUP_DAILY_LIMIT} بررسی روزانه. پیام‌های بی‌ربط همچنان نادیده گرفته می‌شوند.`,
-    `🎲 پیام‌های شروع‌شده از طرف خود بات: ${Number(config.randomMessagesPerDay || 5)} بار در روز، در زمان‌های پراکنده تهران.`,
+    `🎲 پیام‌های شروع‌شده از طرف خود بات: ${Number(config.randomMessagesPerDay ?? 5)} بار در روز، در زمان‌های پراکنده تهران.`,
     `🧠 هوشمندی مشارکت: ${config.smartParticipationEnabled === false ? "خاموش؛ فقط احتمال پایه بررسی می‌شود" : "روشن؛ زمان ورود، فعالیت اخیر و سکوت هوشمند در نظر گرفته می‌شود"}. ضدتکرار هم فعال است.`,
     `✨ واکنش ایموجی: ${reactions ? "روشن؛ فقط روی پیام‌های دارای نشانهٔ احساسی و با فاصلهٔ زمانی" : "خاموش"}.`,
     `🎛 حالت رفتاری: <b>${behaviorMode.label}</b> (روی احتمال مشارکت، مکث و تعداد واکنش‌ها اثر دارد).`,
@@ -3776,7 +3776,7 @@ async function handleCallback(env, query) {
     await answerCallback(env, query);
     const chanceMode = action === "auto_chance";
     const options = chanceMode ? [{v:7,t:"۷٪"},{v:15,t:"۱۵٪"},{v:23,t:"۲۳٪"}] : [{v:0,t:"خاموش"},{v:5,t:"۵ بار در روز"},{v:7,t:"۷ بار در روز"},{v:10,t:"۱۰ بار در روز"}];
-    const current = chanceMode ? Math.round(Number(config.autoParticipationChance || AI_AUTO_DEFAULT_REPLY_CHANCE) * 100) : Number(config.randomMessagesPerDay || 5);
+    const current = chanceMode ? Math.round(Number(config.autoParticipationChance || AI_AUTO_DEFAULT_REPLY_CHANCE) * 100) : Number(config.randomMessagesPerDay ?? 5);
     const rows = options.map(o => [{text:(o.v===current?"✅ ":"")+o.t,callback_data:"bm:"+(chanceMode?"auto_chance_set:":"random_daily_set:")+o.v}]);
     rows.push([{text:"⬅️ بازگشت",callback_data:"bm:interaction"}]);
     await editCallbackMessage(env, query, chanceMode ? "<b>🎯 احتمال پاسخ خودجوش</b>\\nدرصد بالاتر علاوه بر بیشترشدن فرصت انتخاب، دستور مدل را هم برای پاسخ به شوخی و بحث‌های مرتبط بازتر می‌کند." : "<b>🎲 پیام‌های تصادفی روزانه</b>\\nبات در بازه‌های تصادفی روز، خودش یک پیام کوتاه یا شروع‌کننده بحث می‌فرستد؛ این گزینه مستقل از احتمال پاسخ به پیام اعضاست و با انتخاب «خاموش» غیرفعال می‌شود.", {inline_keyboard:rows});
@@ -4386,7 +4386,7 @@ export default {
       return Response.json({
         status: "online",
         bot: "bi-marefati",
-        stage: 27,
+        stage: 28,
         ownerAccessControl: true,
         perMemberMemory: true,
         ownerNicknameManagement: true,
@@ -4424,6 +4424,10 @@ export default {
         autoParticipation: true,
         smartParticipation: true,
         smartParticipationDefault: true,
+        liveMessageReactions: true,
+        behaviorModes: Object.keys(AI_BEHAVIOR_MODES),
+        aiAnalyticsDashboard: true,
+        dailyAnalyticsPrivacySafe: true,
         autoParticipationDefault: true,
         autoParticipationChanceOptions: AI_AUTO_REPLY_CHANCES,
         autoParticipationMaxAttemptsPerGroupPerDay: AI_AUTO_GROUP_DAILY_LIMIT,
