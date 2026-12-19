@@ -1415,7 +1415,7 @@ async function generateAIReply(env, message, config, mode = "called") {
   const attempt = async (provider) => {
     if (provider === "openrouter") {
       const result = await requestOpenRouter(env, messages, selectedModels.openrouter, mode);
-      return result.answer.replace(/^\`+|^\`+$/g, "").trim();
+      return result.answer.replace(/^`+|`+$/g, "").trim();
     }
     if (provider === "manageit") {
       const answer = await requestManageIt(env, messages, selectedModels.manageit, mode);
