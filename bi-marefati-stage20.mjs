@@ -112,6 +112,7 @@ const DEFAULT_GROUP_CONFIG = {
   aiModel: "openrouter/free",
   openRouterModel: "openrouter/free",
   manageItModel: "manageit/auto:free",
+  geminiModel: "gemini-2.5-flash-lite",
   botManagerIds: [],
   nicknamePermissionMode: "admins",
   aiToneProfile: "casual",
@@ -154,7 +155,7 @@ function groupKey(chatId) {
 }
 
 function normalizeAiProviderConfig(config) {
-  const provider = config.aiProvider === "manageit" ? "manageit" : "openrouter";
+  const provider = ["openrouter", "manageit", "gemini"].includes(config.aiProvider) ? config.aiProvider : "openrouter";
   const legacyModel = typeof config.aiModel === "string" ? config.aiModel : "";
 
   let openRouterModel = typeof config.openRouterModel === "string" && config.openRouterModel
@@ -163,6 +164,9 @@ function normalizeAiProviderConfig(config) {
   let manageItModel = typeof config.manageItModel === "string" && config.manageItModel
     ? config.manageItModel
     : "manageit/auto:free";
+  let geminiModel = typeof config.geminiModel === "string" && /^gemini-[a-zA-Z0-9._-]+$/.test(config.geminiModel)
+    ? config.geminiModel
+    : GEMINI_DEFAULT_MODEL;
 
   // Migrate the active Stage 11 model into its provider-specific slot once.
   if (provider === "openrouter" && legacyModel && !legacyModel.startsWith("manageit/")) {
@@ -175,7 +179,8 @@ function normalizeAiProviderConfig(config) {
   config.aiProvider = provider;
   config.openRouterModel = openRouterModel;
   config.manageItModel = manageItModel;
-  config.aiModel = provider === "manageit" ? manageItModel : openRouterModel;
+  config.geminiModel = geminiModel;
+  config.aiModel = provider === "manageit" ? manageItModel : provider === "gemini" ? geminiModel : openRouterModel;
   config.aiToneProfile = normalizeAiToneProfile(config.aiToneProfile);
   return config;
 }
@@ -521,6 +526,12 @@ const MANAGEIT_MODEL_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const MANAGEIT_MODEL_CACHE_TTL_SECONDS = 24 * 60 * 60;
 const MANAGEIT_MODEL_PAGE_SIZE = 8;
 const MANAGEIT_DEFAULT_MODEL = "manageit/auto:free";
+const GEMINI_GENERATE_CONTENT_BASE = "https://generativelanguage.googleapis.com/v1beta/models/";
+const GEMINI_DEFAULT_MODEL = "gemini-2.5-flash-lite";
+const GEMINI_MODELS = [
+  { id: "gemini-2.5-flash-lite", name: "Gemini 2.5 Flash-Lite", note: "سبک‌تر و اقتصادی‌تر؛ گزینه پیش‌فرض" },
+  { id: "gemini-2.5-flash", name: "Gemini 2.5 Flash", note: "توانمندتر برای پاسخ‌های پیچیده‌تر" }
+];
 const PROVIDER_FALLBACK_DELAY_MS = 2200;
 const OPENROUTER_REQUEST_TIMEOUT_MS = 14000;
 const MANAGEIT_REQUEST_TIMEOUT_MS = 12000;
@@ -733,7 +744,7 @@ function modelPickerText(config, catalog) {
 }
 
 function providerLabel(provider) {
-  return provider === "manageit" ? "ManageIt" : "OpenRouter";
+  return provider === "manageit" ? "ManageIt" : provider === "gemini" ? "Google Gemini" : "OpenRouter";
 }
 
 function providerPickerKeyboard(config) {
@@ -742,6 +753,7 @@ function providerPickerKeyboard(config) {
     inline_keyboard: [
       [{ text: `${active === "openrouter" ? "✅ " : ""}OpenRouter`, callback_data: "bm:ai_provider:openrouter" }],
       [{ text: `${active === "manageit" ? "✅ " : ""}ManageIt`, callback_data: "bm:ai_provider:manageit" }],
+      [{ text: `${active === "gemini" ? "✅ " : ""}Google Gemini`, callback_data: "bm:ai_provider:gemini" }],
       [{ text: "⬅️ بازگشت به رفتار و تعامل", callback_data: "bm:interaction" }]
     ]
   };
@@ -755,6 +767,7 @@ function providerPickerText(config) {
     "",
     "OpenRouter: فهرست مدل‌های رایگان زنده + حداکثر دو مدل جایگزین خودکار.",
     "ManageIt: فهرست مدل‌های رایگان اختصاصی ManageIt.",
+    "Google Gemini: اتصال مستقیم به API رسمی گوگل با کلید GEMINI_API_KEY.",
     "",
     "اگر سرویس اصلی پس از تلاش‌هایش ناموفق باشد، بات ۲٫۲ ثانیه مکث می‌کند و سرویس دوم را امتحان می‌کند.",
     "این انتخاب فقط برای همین گروه ذخیره می‌شود."
@@ -903,7 +916,9 @@ function interactionKeyboard(config) {
   const provider = config.aiProvider || "openrouter";
   const activeModel = provider === "manageit"
     ? (config.manageItModel || MANAGEIT_DEFAULT_MODEL)
-    : (config.openRouterModel || config.aiModel || OPENROUTER_DEFAULT_MODEL);
+    : provider === "gemini"
+      ? (config.geminiModel || GEMINI_DEFAULT_MODEL)
+      : (config.openRouterModel || config.aiModel || OPENROUTER_DEFAULT_MODEL);
   return {
     inline_keyboard: [
       [{ text: `🎭 تعامل کلی: ${onOff(config.interactionEnabled !== false)}`, callback_data: "bm:interaction_toggle_master" }],
@@ -923,7 +938,9 @@ function interactionSettingsText(config) {
   const provider = config.aiProvider || "openrouter";
   const model = provider === "manageit"
     ? (config.manageItModel || MANAGEIT_DEFAULT_MODEL)
-    : (config.openRouterModel || config.aiModel || OPENROUTER_DEFAULT_MODEL);
+    : provider === "gemini"
+      ? (config.geminiModel || GEMINI_DEFAULT_MODEL)
+      : (config.openRouterModel || config.aiModel || OPENROUTER_DEFAULT_MODEL);
   return [
     "<b>🎭 رفتار و تعامل بی‌معرفتی</b>",
     "",
@@ -1285,6 +1302,76 @@ async function requestOpenRouter(env, messages, selectedModel, mode) {
   throw new Error(`OpenRouter exhausted ${attemptedModels.length} free model attempt(s): ${failures.join(" | ")}`.slice(0, 1500));
 }
 
+async function requestGemini(env, messages, selectedModel, mode) {
+  if (!env.GEMINI_API_KEY) throw new Error("GEMINI_API_KEY secret is not configured");
+  const model = GEMINI_MODELS.some((item) => item.id === selectedModel) ? selectedModel : GEMINI_DEFAULT_MODEL;
+  const systemText = messages.filter((item) => item.role === "system").map((item) => item.content).join("\n\n");
+  const contents = messages.filter((item) => item.role !== "system").map((item) => ({
+    role: item.role === "assistant" ? "model" : "user",
+    parts: [{ text: String(item.content || "") }]
+  }));
+  const controller = new AbortController();
+  const timeoutMs = 14000;
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(`${GEMINI_GENERATE_CONTENT_BASE}${encodeURIComponent(model)}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+      body: JSON.stringify({
+        systemInstruction: systemText ? { parts: [{ text: systemText }] } : undefined,
+        contents,
+        generationConfig: {
+          temperature: mode === "auto" ? 0.8 : 0.75,
+          maxOutputTokens: mode === "auto" ? 260 : 420
+        }
+      }),
+      signal: controller.signal
+    });
+    if (!response.ok) {
+      const details = (await response.text()).slice(0, 700);
+      const error = new Error(`Google Gemini API HTTP ${response.status}: ${details}`);
+      error.status = response.status;
+      error.provider = "Google Gemini";
+      const retryAfter = Number(response.headers.get("Retry-After") || 0);
+      error.retryAfterSeconds = Number.isFinite(retryAfter) ? retryAfter : 0;
+      throw error;
+    }
+    const data = await response.json();
+    const candidate = data?.candidates?.[0];
+    const answer = (candidate?.content?.parts || []).filter((part) => typeof part.text === "string" && !part.thought).map((part) => part.text).join("").trim().slice(0, AI_MAX_OUTPUT_CHARS);
+    if (!answer) {
+      const reason = candidate?.finishReason || "NO_CANDIDATE_TEXT";
+      throw new Error(`Google Gemini returned no visible text (finishReason=${reason})`);
+    }
+    const usage = data?.usageMetadata || {};
+    const result = {
+      answer,
+      responseModel: model,
+      finishReason: candidate?.finishReason || "unknown",
+      reasoningTokens: Number(usage.thoughtsTokenCount || 0),
+      generationId: response.headers.get("x-request-id") || null,
+      usage: {
+        prompt_tokens: Number(usage.promptTokenCount || 0),
+        completion_tokens: Number(usage.candidatesTokenCount || 0),
+        total_tokens: Number(usage.totalTokenCount || 0),
+        completion_tokens_details: { reasoning_tokens: Number(usage.thoughtsTokenCount || 0) }
+      }
+    };
+    console.log("Google Gemini AI response received:", { model, usage: result.usage, finishReason: result.finishReason });
+    return result;
+  } catch (error) {
+    if (error?.name === "AbortError") {
+      const timeoutError = new Error(`Google Gemini request timed out after ${timeoutMs}ms`);
+      timeoutError.provider = "Google Gemini";
+      timeoutError.code = "TIMEOUT";
+      throw timeoutError;
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 async function requestManageIt(env, messages, selectedModel, mode) {
   if (!env.MANAGEIT_API_KEY) throw new Error("MANAGEIT_API_KEY secret is not configured");
   const model = typeof selectedModel === "string" && /^manageit\/[a-zA-Z0-9._:/-]+$/.test(selectedModel)
@@ -1350,6 +1437,19 @@ async function runOpenRouterDiagnostic(env, config) {
   };
 }
 
+async function runGeminiDiagnostic(env, config) {
+  if (!env.GEMINI_API_KEY) {
+    return { provider: "Google Gemini", ok: false, error: "GEMINI_API_KEY در Cloudflare تنظیم نشده است." };
+  }
+  const selectedModel = config.geminiModel || GEMINI_DEFAULT_MODEL;
+  const messages = [
+    { role: "system", content: "You are a connectivity test. Reply briefly in Persian. Do not explain." },
+    { role: "user", content: "فقط بنویس: اتصال Gemini موفق است." }
+  ];
+  const result = await requestGemini(env, messages, selectedModel, "called");
+  return { provider: "Google Gemini", ok: true, requestedModel: selectedModel, responseModel: result.responseModel, answer: result.answer, usage: result.usage };
+}
+
 async function runManageItDiagnostic(env, config) {
   if (!env.MANAGEIT_API_KEY) {
     return { provider: "ManageIt", ok: false, error: "MANAGEIT_API_KEY در Cloudflare تنظیم نشده است." };
@@ -1407,11 +1507,11 @@ async function runAiDiagnostics(env, chatId, config) {
   await sendText(env, chatId, "🧪 <b>تست اتصال هوش مصنوعی شروع شد.</b>\nهر سرویس جداگانه آزمایش می‌شود؛ این تست دو درخواست کوتاه به API می‌فرستد.");
 
   const results = [];
-  for (const test of [runOpenRouterDiagnostic, runManageItDiagnostic]) {
+  for (const test of [runOpenRouterDiagnostic, runManageItDiagnostic, runGeminiDiagnostic]) {
     try {
       results.push(await test(env, config));
     } catch (error) {
-      const provider = test === runOpenRouterDiagnostic ? "OpenRouter" : "ManageIt";
+      const provider = test === runOpenRouterDiagnostic ? "OpenRouter" : test === runManageItDiagnostic ? "ManageIt" : "Google Gemini";
       const details = formatAiDiagnosticError(error);
       console.error(`AI diagnostic failed (${provider}):`, details);
       results.push({ provider, ok: false, error: details });
@@ -1466,9 +1566,10 @@ async function generateAIReply(env, message, config, mode = "called") {
     { role: "system", content: buildAISystemPrompt(config) },
     { role: "user", content: userContent }
   ];
-  const primary = config.aiProvider === "manageit" ? "manageit" : "openrouter";
+  const primary = ["openrouter", "manageit", "gemini"].includes(config.aiProvider) ? config.aiProvider : "openrouter";
   const openRouterModel = config.openRouterModel || (primary === "openrouter" ? config.aiModel : null) || OPENROUTER_DEFAULT_MODEL;
   const manageItModel = config.manageItModel || (primary === "manageit" ? config.aiModel : null) || MANAGEIT_DEFAULT_MODEL;
+  const geminiModel = config.geminiModel || (primary === "gemini" ? config.aiModel : null) || GEMINI_DEFAULT_MODEL;
   const errors = [];
 
   const attempt = async (provider) => {
@@ -1476,11 +1577,16 @@ async function generateAIReply(env, message, config, mode = "called") {
       const result = await requestOpenRouter(env, messages, openRouterModel, mode);
       return result.answer.replace(/^`+|`+$/g, "").trim();
     }
-    const answer = await requestManageIt(env, messages, manageItModel, mode);
-    return answer.replace(/^`+|`+$/g, "").trim();
+    if (provider === "manageit") {
+      const answer = await requestManageIt(env, messages, manageItModel, mode);
+      return answer.replace(/^`+|`+$/g, "").trim();
+    }
+    const result = await requestGemini(env, messages, geminiModel, mode);
+    return result.answer.replace(/^`+|`+$/g, "").trim();
   };
 
-  const secondary = primary === "openrouter" ? "manageit" : "openrouter";
+  const providerOrder = [primary, ...["openrouter", "manageit", "gemini"].filter((provider) => provider !== primary)];
+  const providerHasKey = (provider) => provider === "openrouter" ? Boolean(env.OPENROUTER_API_KEY) : provider === "manageit" ? Boolean(env.MANAGEIT_API_KEY) : Boolean(env.GEMINI_API_KEY);
   try {
     const answer = await attempt(primary);
     if (mode === "auto" && answer === AI_NO_REPLY_TOKEN) return null;
@@ -1493,29 +1599,27 @@ async function generateAIReply(env, message, config, mode = "called") {
     console.error("AI primary provider failed:", { provider: primary, message: details, status: error?.status || null, retryAfterSeconds: error?.retryAfterSeconds || null });
   }
 
-  const secondaryHasKey = secondary === "openrouter" ? Boolean(env.OPENROUTER_API_KEY) : Boolean(env.MANAGEIT_API_KEY);
-  if (!secondaryHasKey) {
-    errors.push(`${secondary}: API key secret is not configured`);
-    throw new Error(errors.join(" | ").slice(0, 1200));
+  for (const secondary of providerOrder.slice(1)) {
+    if (!providerHasKey(secondary)) {
+      errors.push(`${secondary}: API key secret is not configured`);
+      continue;
+    }
+    console.log("AI waiting before fallback provider:", { provider: secondary, delayMs: PROVIDER_FALLBACK_DELAY_MS });
+    await delay(PROVIDER_FALLBACK_DELAY_MS);
+    try {
+      const answer = await attempt(secondary);
+      if (mode === "auto" && answer === AI_NO_REPLY_TOKEN) return null;
+      await commitMomentaryNicknamePermission(env, nicknamePermission);
+      console.log("AI fallback provider succeeded:", { provider: secondary });
+      return escapeTelegramHtml(answer);
+    } catch (error) {
+      const details = String(error?.message || error);
+      errors.push(`${secondary}: ${details}`);
+      console.error("AI fallback provider failed:", { provider: secondary, message: details, status: error?.status || null, retryAfterSeconds: error?.retryAfterSeconds || null });
+    }
   }
 
-  // A deliberate pause prevents an immediate provider switch and gives transient routing a moment to settle.
-  console.log("AI waiting before secondary provider:", { provider: secondary, delayMs: PROVIDER_FALLBACK_DELAY_MS });
-  await delay(PROVIDER_FALLBACK_DELAY_MS);
-
-  try {
-    const answer = await attempt(secondary);
-    if (mode === "auto" && answer === AI_NO_REPLY_TOKEN) return null;
-    await commitMomentaryNicknamePermission(env, nicknamePermission);
-    console.log("AI secondary provider succeeded:", { provider: secondary });
-    return escapeTelegramHtml(answer);
-  } catch (error) {
-    const details = String(error?.message || error);
-    errors.push(`${secondary}: ${details}`);
-    console.error("AI secondary provider failed:", { provider: secondary, message: details, status: error?.status || null, retryAfterSeconds: error?.retryAfterSeconds || null });
-  }
-
-  throw new Error(errors.join(" | ").slice(0, 1600));
+  throw new Error(errors.join(" | ").slice(0, 1800));
 }
 
 function getTehranDayKey(now = new Date()) {
@@ -3668,16 +3772,18 @@ async function handleCallback(env, query) {
     return;
   }
 
-  if (action === "ai_provider:openrouter" || action === "ai_provider:manageit") {
+  if (["ai_provider:openrouter", "ai_provider:manageit", "ai_provider:gemini"].includes(action)) {
     if (!isBotOwner(query.from.id)) {
       await answerCallback(env, query, "فقط ادمین گروه اجازه تغییر ارائه‌دهنده را دارد.");
       return;
     }
-    const selectedProvider = action.endsWith(":manageit") ? "manageit" : "openrouter";
+    const selectedProvider = action.endsWith(":manageit") ? "manageit" : action.endsWith(":gemini") ? "gemini" : "openrouter";
     config.aiProvider = selectedProvider;
     config.aiModel = selectedProvider === "manageit"
       ? (config.manageItModel || MANAGEIT_DEFAULT_MODEL)
-      : (config.openRouterModel || OPENROUTER_DEFAULT_MODEL);
+      : selectedProvider === "gemini"
+        ? (config.geminiModel || GEMINI_DEFAULT_MODEL)
+        : (config.openRouterModel || OPENROUTER_DEFAULT_MODEL);
     await saveGroupConfig(env, config);
     await answerCallback(env, query, `سرویس اصلی روی ${providerLabel(selectedProvider)} تنظیم شد.`);
     await editCallbackMessage(env, query, interactionSettingsText(config), interactionKeyboard(config));
@@ -3685,6 +3791,13 @@ async function handleCallback(env, query) {
   }
 
   if (action === "ai_models" || action.startsWith("ai_models_page:") || action.startsWith("mi_models_page:") || action.startsWith("mi_models_paid_page:")) {
+    if (config.aiProvider === "gemini") {
+      const rows = GEMINI_MODELS.map((item) => [{ text: `${(config.geminiModel || GEMINI_DEFAULT_MODEL) === item.id ? "✅ " : ""}${item.name}`, callback_data: `bm:gem_model:${item.id}` }]);
+      rows.push([{ text: "⬅️ بازگشت به ارائه‌دهنده‌ها", callback_data: "bm:ai_provider" }]);
+      await answerCallback(env, query);
+      await editCallbackMessage(env, query, "<b>🧠 مدل‌های Google Gemini</b>\\n\\nمدل انتخاب‌شده: <code>" + escapeTelegramHtml(config.geminiModel || GEMINI_DEFAULT_MODEL) + "</code>\\n\\nمدل سبک‌تر برای مصرف اقتصادی و مدل Flash برای توان بیشتر.", { inline_keyboard: rows });
+      return;
+    }
     if (config.aiProvider === "manageit") {
       const showPaid = action.startsWith("mi_models_paid_page:") || action === "mi_show_paid";
       const pageToken = action.startsWith("mi_models_paid_page:") || action.startsWith("mi_models_page:") ? action.split(":")[1] : "0";
@@ -3706,6 +3819,27 @@ async function handleCallback(env, query) {
       modelPickerText(config, catalog),
       modelPickerKeyboard(config, catalog.models, safePage)
     );
+    return;
+  }
+
+  if (action.startsWith("gem_model:")) {
+    if (!isBotOwner(query.from.id)) {
+      await answerCallback(env, query, "فقط مالک بات می‌تواند مدل را تغییر دهد.");
+      return;
+    }
+    const selected = action.slice("gem_model:".length);
+    if (!GEMINI_MODELS.some((item) => item.id === selected)) {
+      await answerCallback(env, query, "مدل Gemini معتبر نیست.");
+      return;
+    }
+    config.aiProvider = "gemini";
+    config.geminiModel = selected;
+    config.aiModel = selected;
+    await saveGroupConfig(env, config);
+    await answerCallback(env, query, "مدل Google Gemini انتخاب شد.");
+    const rows = GEMINI_MODELS.map((item) => [{ text: `${selected === item.id ? "✅ " : ""}${item.name}`, callback_data: `bm:gem_model:${item.id}` }]);
+    rows.push([{ text: "⬅️ بازگشت به ارائه‌دهنده‌ها", callback_data: "bm:ai_provider" }]);
+    await editCallbackMessage(env, query, "<b>🧠 مدل‌های Google Gemini</b>\\n\\nمدل فعال: <code>" + escapeTelegramHtml(selected) + "</code>", { inline_keyboard: rows });
     return;
   }
 
@@ -3744,6 +3878,13 @@ async function handleCallback(env, query) {
   if (action === "ai_models_refresh") {
     if (!isBotOwner(query.from.id)) {
       await answerCallback(env, query, "فقط ادمین گروه اجازه بروزرسانی فهرست مدل‌ها را دارد.");
+      return;
+    }
+    if (config.aiProvider === "gemini") {
+      await answerCallback(env, query, "مدل‌های Gemini از فهرست داخلی نمایش داده می‌شوند.");
+      const rows = GEMINI_MODELS.map((item) => [{ text: `${(config.geminiModel || GEMINI_DEFAULT_MODEL) === item.id ? "✅ " : ""}${item.name}`, callback_data: `bm:gem_model:${item.id}` }]);
+      rows.push([{ text: "⬅️ بازگشت به ارائه‌دهنده‌ها", callback_data: "bm:ai_provider" }]);
+      await editCallbackMessage(env, query, "<b>🧠 مدل‌های Google Gemini</b>", { inline_keyboard: rows });
       return;
     }
     if (config.aiProvider === "manageit") {
@@ -4271,12 +4412,14 @@ export default {
         memberStatistics: true,
         conversationalInteraction: true,
         interactionControls: true,
-        aiIntegration: Boolean(env.OPENROUTER_API_KEY || env.MANAGEIT_API_KEY),
+        aiIntegration: Boolean(env.OPENROUTER_API_KEY || env.MANAGEIT_API_KEY || env.GEMINI_API_KEY),
         defaultAiProvider: "OpenRouter",
         providerSelection: true,
-        supportedAiProviders: ["OpenRouter", "ManageIt"],
+        supportedAiProviders: ["OpenRouter", "ManageIt", "Google Gemini"],
         openRouterPrimaryConfigured: Boolean(env.OPENROUTER_API_KEY),
         manageItAvailable: Boolean(env.MANAGEIT_API_KEY),
+        geminiAvailable: Boolean(env.GEMINI_API_KEY),
+        defaultGeminiModel: GEMINI_DEFAULT_MODEL,
         defaultOpenRouterModel: OPENROUTER_DEFAULT_MODEL,
         defaultManageItModel: MANAGEIT_DEFAULT_MODEL,
         openRouterModelFallbacks: OPENROUTER_MAX_MODEL_FALLBACKS,
