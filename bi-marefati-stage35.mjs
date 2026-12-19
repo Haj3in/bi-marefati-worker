@@ -2192,6 +2192,7 @@ async function runInteractionAI(env, message, updateId, config, mode) {
 const AI_QUEUE_DEDUPE_TTL_MS = 15 * 60 * 1000;
 const AI_QUEUE_ENQUEUED_RUNTIME = new Map();
 const AI_QUEUE_COMPLETED_RUNTIME = new Map();
+const AI_QUEUE_STARTER_ANSWER_RUNTIME = new Map();
 const AI_QUEUE_PROVIDER_RUNTIME = new Map();
 
 function pruneAIQueueRuntime(map, now = Date.now(), maxSize = 2500) {
@@ -2346,6 +2347,31 @@ async function withAIQueueProviderSlot(provider, task) {
   }
 }
 
+function getCachedAIQueueStarterAnswer(jobId, now = Date.now()) {
+  const key = String(jobId);
+  const item = AI_QUEUE_STARTER_ANSWER_RUNTIME.get(key);
+  if (!item) return null;
+  if (item.expiresAt <= now) {
+    AI_QUEUE_STARTER_ANSWER_RUNTIME.delete(key);
+    return null;
+  }
+  return item.answer;
+}
+
+function rememberAIQueueStarterAnswer(jobId, answer, now = Date.now()) {
+  const key = String(jobId);
+  AI_QUEUE_STARTER_ANSWER_RUNTIME.set(key, {
+    answer: String(answer || ""),
+    expiresAt: now + 30 * 60 * 1000
+  });
+  for (const [oldKey, item] of AI_QUEUE_STARTER_ANSWER_RUNTIME) {
+    if (item.expiresAt <= now) AI_QUEUE_STARTER_ANSWER_RUNTIME.delete(oldKey);
+  }
+  while (AI_QUEUE_STARTER_ANSWER_RUNTIME.size > 500) {
+    AI_QUEUE_STARTER_ANSWER_RUNTIME.delete(AI_QUEUE_STARTER_ANSWER_RUNTIME.keys().next().value);
+  }
+}
+
 function aiQueueJobPriority(job) {
   if (job?.type === "interaction" && job.mode !== "auto") return 0;
   if (job?.type === "interaction") return 1;
@@ -2372,14 +2398,21 @@ async function processAIQueueJob(env, job) {
     const target = Number(job.target);
     if (![5, 7, 10].includes(target) || Number(config.randomMessagesPerDay) !== target) return;
     const chatId = String(message.chat.id);
-    const answer = await generateAIReply(env, message, config, "auto");
+    const jobId = String(job.jobId);
+    let answer = getCachedAIQueueStarterAnswer(jobId);
+    if (!answer) {
+      answer = await generateAIReply(env, message, config, "auto");
+      if (answer) rememberAIQueueStarterAnswer(jobId, answer);
+    }
     if (answer && !isRecentRepeatedAIReply(chatId, answer)) {
       await sendText(env, message.chat.id, answer);
       AI_LAST_BOT_ACTIVITY.set(chatId, Date.now());
+      AI_QUEUE_STARTER_ANSWER_RUNTIME.delete(jobId);
       console.log("Scheduled conversation starter sent", {
         chatId, day: job.day, minute: job.minute, dailyTarget: target
       });
     } else {
+      AI_QUEUE_STARTER_ANSWER_RUNTIME.delete(jobId);
       console.log("Scheduled conversation starter skipped", {
         chatId, reason: answer ? "recent-repeat" : "model-no-reply"
       });
