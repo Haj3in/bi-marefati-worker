@@ -1270,7 +1270,7 @@ async function requestOpenRouter(env, messages, selectedModel, mode) {
 
 async function requestManageIt(env, messages, selectedModel, mode) {
   if (!env.MANAGEIT_API_KEY) throw new Error("MANAGEIT_API_KEY secret is not configured");
-  const model = typeof selectedModel === "string" && /^manageit\/[a-zA-Z0-9._:-]+$/.test(selectedModel)
+  const model = typeof selectedModel === "string" && /^manageit\/[a-zA-Z0-9._:/-]+$/.test(selectedModel)
     ? selectedModel
     : MANAGEIT_DEFAULT_MODEL;
   const result = await postChatCompletion(
@@ -1341,7 +1341,7 @@ async function runManageItDiagnostic(env, config) {
   const selectedModel = config.manageItModel ||
     (config.aiProvider === "manageit" ? config.aiModel : null) ||
     MANAGEIT_DEFAULT_MODEL;
-  const model = MANAGEIT_MODELS.some((item) => item.id === selectedModel)
+  const model = typeof selectedModel === "string" && /^manageit\/[a-zA-Z0-9._:/-]+$/.test(selectedModel)
     ? selectedModel
     : MANAGEIT_DEFAULT_MODEL;
   const messages = [
