@@ -557,11 +557,16 @@ const MANAGEIT_MODELS = [
 const AI_AUTO_REPLY_CHANCES = [0.07, 0.15, 0.23];
 const AI_AUTO_DEFAULT_REPLY_CHANCE = 0.07;
 const AI_AUTO_GROUP_DAILY_LIMIT = 10;
-const AI_RANDOM_DAILY_PREFIX = "ai-random-daily:";
 const AI_ACTIVITY_WINDOW_MS = 3 * 60 * 1000;
+const AI_GROUP_SIGNAL_WINDOW_MS = 90 * 60 * 1000;
+const AI_SERIOUS_TOPIC_COOLDOWN_MS = 15 * 60 * 1000;
 const AI_AUTO_SILENCE_COOLDOWN_MS = 100 * 1000;
 const AI_RECENT_REPLY_LIMIT = 12;
 const AI_ACTIVITY_WINDOWS = new Map();
+const AI_GROUP_CONVERSATION_RUNTIME = new Map();
+const AI_LAST_HUMAN_ACTIVITY = new Map();
+const AI_SERIOUS_TOPIC_UNTIL = new Map();
+const AI_RANDOM_MESSAGE_SLOT_RUNTIME = new Map();
 const AI_LAST_BOT_ACTIVITY = new Map();
 const AI_RECENT_REPLY_TEXTS = new Map();
 const AI_LAST_REACTION_AT = new Map();
@@ -969,9 +974,9 @@ function interactionSettingsText(config) {
     "",
     "📣 منشن و Reply برای پاسخ مستقیم استفاده می‌شود و سهمیه خودجوش را مصرف نمی‌کند.",
     `🗣 مشارکت خودجوش: احتمال ${Math.round(Number(config.autoParticipationChance || AI_AUTO_DEFAULT_REPLY_CHANCE) * 100)}٪؛ سقف ${AI_AUTO_GROUP_DAILY_LIMIT} بررسی روزانه. پیام‌های بی‌ربط همچنان نادیده گرفته می‌شوند.`,
-    `🎲 پیام‌های شروع‌شده از طرف خود بات: ${Number(config.randomMessagesPerDay ?? 0)} بار در روز، در زمان‌های پراکنده تهران.`,
+    `🎲 هدف روزانه پیام‌های آغازگر: ${Number(config.randomMessagesPerDay ?? 0) || "خاموش"}؛ اگر گروه فرصت مناسبی نداشته باشد، آن نوبت رد می‌شود و جبران نخواهد شد.`,
     `💾 حالت اقتصادی KV: ${config.kvMode === "economy" ? "فعال؛ آمار و ثبت‌های موقت تعاملات در حافظه نگهداری می‌شوند و پیام‌های عادی کمتر به KV مراجعه می‌کنند." : "خاموش؛ قابلیت‌های ماندگار و داشبورد آماری فعال‌اند."}`,
-    `🧠 هوشمندی مشارکت: ${config.smartParticipationEnabled === false ? "خاموش؛ فقط احتمال پایه بررسی می‌شود" : "روشن؛ زمان ورود، فعالیت اخیر و سکوت هوشمند در نظر گرفته می‌شود"}. ضدتکرار هم فعال است.`,
+    `🧠 هوشمندی مشارکت: ${config.smartParticipationEnabled === false ? "خاموش؛ فقط احتمال پایه بررسی می‌شود" : "روشن؛ فعالیت چند عضو، رفت‌وبرگشت شوخی، بحث جدی و سکوت بات بررسی می‌شود"}. ضدتکرار هم فعال است.`,
     `✨ واکنش ایموجی: ${reactions ? "روشن؛ فقط روی پیام‌های دارای نشانهٔ احساسی و با فاصلهٔ زمانی" : "خاموش"}.`,
     `🎛 حالت رفتاری: <b>${behaviorMode.label}</b> (روی احتمال مشارکت، مکث و تعداد واکنش‌ها اثر دارد).`,
     "OpenRouter فقط در خطای مربوط به همان مدل، حداکثر یک مدل رایگان جایگزین را امتحان می‌کند. سرویس‌های دیگر فقط با روشن‌کردن گزینه جایگزینی فراخوانی می‌شوند.",
@@ -1724,47 +1729,147 @@ function getTehranDayKey(now = new Date()) {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
+function hashRandomOpportunitySeed(value) {
+  let hash = 2166136261;
+  for (const character of String(value)) {
+    hash ^= character.charCodeAt(0);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+// A configured daily number creates spread-out opportunities, not guaranteed sends.
+// Deterministic slots avoid storing or reading per-group scheduler state in KV.
+function randomMessageOpportunityMinutes(chatId, day, target) {
+  if (![5, 7, 10].includes(Number(target))) return [];
+  const startMinute = 8 * 60;
+  const durationMinutes = 15 * 60;
+  const interval = durationMinutes / Number(target);
+  const jitterSteps = Math.max(1, Math.floor((interval * 0.18) / 5));
+  const result = [];
+  for (let index = 0; index < Number(target); index++) {
+    const seed = hashRandomOpportunitySeed(`${chatId}:${day}:${index}:starter`);
+    const jitter = ((seed % (jitterSteps * 2 + 1)) - jitterSteps) * 5;
+    const candidate = startMinute + (index + 0.5) * interval + jitter;
+    result.push(Math.max(startMinute, Math.min(22 * 60 + 55, Math.round(candidate / 5) * 5)));
+  }
+  return result.sort((a, b) => a - b);
+}
+
+function hasNaturalConversationOpening(chatId, nowMs) {
+  const key = String(chatId);
+  const lastHumanAt = Number(AI_LAST_HUMAN_ACTIVITY.get(key) || 0);
+  if (!lastHumanAt) return false;
+
+  // Start only after a recent conversation has naturally slowed down.
+  const idleMs = nowMs - lastHumanAt;
+  if (idleMs < 8 * 60 * 1000 || idleMs > AI_GROUP_SIGNAL_WINDOW_MS) return false;
+  if (Number(AI_SERIOUS_TOPIC_UNTIL.get(key) || 0) > nowMs) return false;
+
+  const lastBotAt = Number(AI_LAST_BOT_ACTIVITY.get(key) || 0);
+  if (lastBotAt && nowMs - lastBotAt < 45 * 60 * 1000) return false;
+
+  const signals = AI_GROUP_CONVERSATION_RUNTIME.get(key) || [];
+  const recentSignals = signals.filter((item) => nowMs - item.at <= AI_GROUP_SIGNAL_WINDOW_MS);
+  const recentPeople = new Set(recentSignals.map((item) => item.userId).filter(Boolean));
+  return recentSignals.length >= 3 && recentPeople.size >= 2;
+}
+
 async function runScheduledRandomMessage(env, config, now) {
   const target = Number(config.randomMessagesPerDay);
-  if (config.kvMode === "economy" || config.interactionEnabled === false || ![5, 7, 10].includes(target)) return;
+  if (config.interactionEnabled === false || ![5, 7, 10].includes(target)) return;
+
   const local = tehranParts(now);
   const minute = local.hour * 60 + local.minute;
-  if (minute < 480 || minute >= 1380) return;
+  if (minute < 8 * 60 || minute >= 23 * 60 || minute % 5 !== 0) return;
+
   const day = getTehranDayKey(now);
-  const key = `${AI_RANDOM_DAILY_PREFIX}${config.chatId}:${day}`;
-  let state = await env.DB.get(key, "json");
-  const initialized = !state || state.day !== day;
-  if (initialized) state = { day, sent: 0, attempts: 0, nextMinute: Math.max(480, minute) + Math.floor(Math.random() * 45) + 10 };
-  if (Number(state.sent || 0) >= target || Number(state.attempts || 0) >= target * 2) { if (initialized) await env.DB.put(key, JSON.stringify(state), { expirationTtl: 172800 }); return; }
-  if (minute < Number(state.nextMinute || 0)) { if (initialized) await env.DB.put(key, JSON.stringify(state), { expirationTtl: 172800 }); return; }
-  state.attempts = Number(state.attempts || 0) + 1;
-  const syntheticMessage = { chat: { id: config.chatId, type: "supergroup", title: config.title || "گروه" }, from: { id: 0, is_bot: true, first_name: "بی‌معرفتی" }, message_id: 0, text: "خودت یک پیام کوتاه و طبیعی برای شروع یک گفت‌وگوی تازه در این گروه بنویس؛ می‌تواند شوخی، سؤال جالب یا یک تیکه دوستانه باشد. به زمان‌بندی یا ربات‌بودنت اشاره نکن و موضوع را از خودت بساز." };
+  if (!randomMessageOpportunityMinutes(config.chatId, day, target).includes(minute)) return;
+
+  const chatId = String(config.chatId);
+  const slotKey = `${chatId}:${day}`;
+  let seenSlots = AI_RANDOM_MESSAGE_SLOT_RUNTIME.get(slotKey);
+  if (!seenSlots) {
+    seenSlots = new Set();
+    AI_RANDOM_MESSAGE_SLOT_RUNTIME.set(slotKey, seenSlots);
+  }
+  if (seenSlots.has(minute)) return;
+  seenSlots.add(minute);
+  if (AI_RANDOM_MESSAGE_SLOT_RUNTIME.size > 1000) {
+    AI_RANDOM_MESSAGE_SLOT_RUNTIME.delete(AI_RANDOM_MESSAGE_SLOT_RUNTIME.keys().next().value);
+  }
+
+  const nowMs = now.getTime();
+  if (!hasNaturalConversationOpening(chatId, nowMs)) {
+    console.log("Scheduled conversation starter skipped; no natural opening", { chatId, day, minute });
+    return;
+  }
+
+  const syntheticMessage = {
+    chat: { id: config.chatId, type: "supergroup", title: config.title || "گروه" },
+    from: { id: 0, is_bot: true, first_name: "بی‌معرفتی" },
+    message_id: 0,
+    text: "یک پیام کوتاه و طبیعی برای زنده‌کردن دوباره گفت‌وگوی این گروه بنویس. از موضوعات عمومی و مناسب جمع استفاده کن؛ سؤال جالب، شوخی سبک یا شروع بحثی مرتبط با فضای روز. به زمان‌بندی یا ربات‌بودنت اشاره نکن و برای پرکردن سهمیه پیام نساز."
+  };
+
   try {
     const answer = await generateAIReply(env, syntheticMessage, config, "auto");
-    if (answer && !isRecentRepeatedAIReply(config.chatId, answer)) {
+    if (answer && !isRecentRepeatedAIReply(chatId, answer)) {
       await sendText(env, config.chatId, answer);
-      state.sent = Number(state.sent || 0) + 1;
-      AI_LAST_BOT_ACTIVITY.set(String(config.chatId), now.getTime());
-      console.log("Scheduled spontaneous AI message sent", { chatId: config.chatId, sent: state.sent, target });
+      AI_LAST_BOT_ACTIVITY.set(chatId, nowMs);
+      console.log("Scheduled conversation starter sent", { chatId, day, minute, dailyTarget: target });
     } else {
-      console.log("Scheduled spontaneous AI message skipped", { chatId: config.chatId, reason: answer ? "recent-repeat" : "model-no-reply" });
+      console.log("Scheduled conversation starter skipped", { chatId, reason: answer ? "recent-repeat" : "model-no-reply" });
     }
   } catch (error) {
-    console.error("Scheduled spontaneous AI message failed", config.chatId, String(error?.message || error));
+    console.error("Scheduled conversation starter failed", config.chatId, String(error?.message || error));
   }
-  state.nextMinute = minute + 45 + Math.floor(Math.random() * 100);
-  await env.DB.put(key, JSON.stringify(state), { expirationTtl: 172800 });
 }
+
+function messageHasHumorCue(text) {
+  return /(خخ|هه|😂|🤣|😅|😆|lmao|lol|باحال|ترکیدم|مردم از خنده|شوخی)/iu.test(normalizeInteractionText(text));
+}
+
+function messageHasBanterCue(text) {
+  return /(کل.?کل|تیکه|دست انداخت|مسخره(?:ت|م|ش)?|رو مخ|زر نزن|چرت نگو|کم آوردی|جواب بده ببینم)/u.test(normalizeInteractionText(text));
+}
+
 function recordGroupActivity(message, now = Date.now()) {
   const chatId = String(message?.chat?.id || "");
   if (!chatId) return 1;
+
+  const text = getTelegramMessageText(message);
+  const serious = isSensitiveOrSeriousMessage(text);
+  const userId = String(message?.from?.id || "");
   const recent = (AI_ACTIVITY_WINDOWS.get(chatId) || []).filter((stamp) => now - stamp <= AI_ACTIVITY_WINDOW_MS);
   recent.push(now);
   if (recent.length > 40) recent.splice(0, recent.length - 40);
   AI_ACTIVITY_WINDOWS.set(chatId, recent);
+  AI_LAST_HUMAN_ACTIVITY.set(chatId, now);
+
+  if (serious) AI_SERIOUS_TOPIC_UNTIL.set(chatId, now + AI_SERIOUS_TOPIC_COOLDOWN_MS);
+
+  const signals = (AI_GROUP_CONVERSATION_RUNTIME.get(chatId) || [])
+    .filter((item) => now - item.at <= AI_GROUP_SIGNAL_WINDOW_MS);
+  signals.push({
+    at: now,
+    userId,
+    humor: messageHasHumorCue(text),
+    banter: messageHasBanterCue(text),
+    question: /[?؟]/u.test(text),
+    serious
+  });
+  if (signals.length > 40) signals.splice(0, signals.length - 40);
+  AI_GROUP_CONVERSATION_RUNTIME.set(chatId, signals);
+
   if (AI_ACTIVITY_WINDOWS.size > 1000) {
     for (const [key, stamps] of AI_ACTIVITY_WINDOWS) {
-      if (!stamps.length || now - stamps[stamps.length - 1] > AI_ACTIVITY_WINDOW_MS * 3) AI_ACTIVITY_WINDOWS.delete(key);
+      if (!stamps.length || now - stamps[stamps.length - 1] > AI_GROUP_SIGNAL_WINDOW_MS) {
+        AI_ACTIVITY_WINDOWS.delete(key);
+        AI_GROUP_CONVERSATION_RUNTIME.delete(key);
+        AI_LAST_HUMAN_ACTIVITY.delete(key);
+        AI_SERIOUS_TOPIC_UNTIL.delete(key);
+      }
     }
   }
   return recent.length;
@@ -1772,7 +1877,7 @@ function recordGroupActivity(message, now = Date.now()) {
 
 function isSensitiveOrSeriousMessage(text) {
   const value = normalizeInteractionText(text);
-  return /(تسلیت|فوت\s|فوتش|از دست داد|عزادار|بیمارستان|اورژانس|تصادف|سکته|سرطان|خودکشی|خودزنی|آسیب به خود|تجاوز|آزار جنسی|تهدید به قتل|خشونت خانگی|طلاق|جدایی دردناک)/u.test(value);
+  return /(تسلیت|فوت\s|فوتش|از دست داد|عزادار|بیمارستان|اورژانس|تصادف|سکته|سرطان|خودکشی|خودزنی|آسیب به خود|تجاوز|آزار جنسی|تهدید به قتل|خشونت خانگی|طلاق|جدایی دردناک|خبر فوری|خبر مهم|خبر بد|خبر ناگوار|اخبار مهم|اخبار سیاسی|تحلیل سیاسی|جنگ|بمباران|حمله مسلحانه|انفجار|زلزله|سیل|آتش.?سوزی|کشته|جان.?باخته|مجروح|مصدوم|بحران انسانی|درگیری نظامی|اعتراضات گسترده)/u.test(value);
 }
 
 function normalizedAIReplyText(value) {
@@ -1812,17 +1917,32 @@ function isRecentRepeatedAIReply(chatId, replyText) {
 function smartParticipationChance(config, message, activityCount, now = Date.now()) {
   const baseChance = [0.07, 0.15, 0.23].includes(Number(config.autoParticipationChance)) ? Number(config.autoParticipationChance) : AI_AUTO_DEFAULT_REPLY_CHANCE;
   if (config.smartParticipationEnabled === false) return baseChance;
+
   const behavior = AI_BEHAVIOR_MODES[config.interactionBehaviorMode] || AI_BEHAVIOR_MODES.balanced;
   const text = getTelegramMessageText(message);
-  if (isSensitiveOrSeriousMessage(text)) return 0;
   const chatId = String(message.chat.id);
+  if (isSensitiveOrSeriousMessage(text) || Number(AI_SERIOUS_TOPIC_UNTIL.get(chatId) || 0) > now) return 0;
+
   const lastBotAt = Number(AI_LAST_BOT_ACTIVITY.get(chatId) || 0);
   if (lastBotAt && now - lastBotAt < behavior.silenceMs) return 0;
+
+  const signals = (AI_GROUP_CONVERSATION_RUNTIME.get(chatId) || [])
+    .filter((item) => now - item.at <= 5 * 60 * 1000);
+  const activeParticipants = new Set(signals.map((item) => item.userId).filter(Boolean)).size;
+  const banterSignals = signals.filter((item) => item.humor || item.banter);
+  const banterParticipants = new Set(banterSignals.map((item) => item.userId).filter(Boolean)).size;
+  const latestSignal = signals[signals.length - 1];
+  const latestIsBanter = Boolean(latestSignal?.humor || latestSignal?.banter);
+
   let chance = baseChance * behavior.chanceMultiplier;
-  if (activityCount >= 8) chance *= 1.25;
-  else if (activityCount >= 4) chance *= 1.12;
-  else if (activityCount <= 1) chance *= 0.85;
-  if (text.includes("?") || /(؟|خخ|هه|😂|🤣|😅|عجب|جدی|واقعاً|به نظرت|نظرت چیه)/u.test(text)) chance *= 1.12;
+  if (activityCount >= 8 && activeParticipants >= 3) chance *= 1.35;
+  else if (activityCount >= 4 && activeParticipants >= 2) chance *= 1.18;
+  else if (activityCount <= 1) chance *= 0.8;
+
+  // Join genuine back-and-forth humor, not a one-person string of emojis.
+  if (banterSignals.length >= 3 && banterParticipants >= 2 && latestIsBanter) chance *= 1.45;
+  if (text.includes("?") || /[؟]|به نظرت|نظرت چیه|واقعاً|جدی/u.test(text)) chance *= 1.12;
+
   return Math.max(0, Math.min(0.55, chance));
 }
 function defaultDailyAIAnalytics(day) {
@@ -1914,6 +2034,7 @@ async function maybeReactToMessage(env, message, config) {
 }
 async function aiAnalyticsDashboardText(env, config) {
   const day = getTehranDayKey();
+  const randomTarget = Number(config.randomMessagesPerDay || 0);
   if (config.kvMode === "economy") {
     const stats = AI_ECONOMY_DAILY_RUNTIME.get(`${config.chatId}:${day}`) || { autoAttempts: 0, directCalls: 0, replies: 0, noReplies: 0, errors: 0, antiRepeatSuppressions: 0, reactions: 0, reactionErrors: 0 };
     return [
@@ -1928,14 +2049,10 @@ async function aiAnalyticsDashboardText(env, config) {
       `خطاها: ${Number(stats.errors || 0)}`,
       `تکرارهای حذف‌شده: ${Number(stats.antiRepeatSuppressions || 0)}`,
       `واکنش‌ها: ${Number(stats.reactions || 0)}`,
-      "",
-      "پیام‌های تصادفی زمان‌بندی‌شده در حالت اقتصادی غیرفعال‌اند."
+      `هدف پیام‌های آغازگر: ${randomTarget || "خاموش"} در روز؛ فقط در فرصت طبیعی ارسال می‌شوند.`
     ].join("\n");
   }
   const stats = await readDailyAIAnalytics(env, config.chatId, day);
-  const randomState = await env.DB.get(`${AI_RANDOM_DAILY_PREFIX}${config.chatId}:${day}`, "json");
-  const randomSent = Number(randomState?.sent || 0);
-  const randomAttempts = Number(randomState?.attempts || 0);
   const behavior = AI_BEHAVIOR_MODES[config.interactionBehaviorMode] || AI_BEHAVIOR_MODES.balanced;
   return [
     "<b>📈 آمار هوش مصنوعی بی‌معرفتی</b>",
@@ -1943,7 +2060,7 @@ async function aiAnalyticsDashboardText(env, config) {
     `حالت رفتاری: <b>${behavior.label}</b>`,
     "",
     `<b>تعامل‌ها</b>`,
-    `تلاش مشارکت خودجوش: ${Number(stats.autoAttempts || 0)}` ,
+    `تلاش مشارکت خودجوش: ${Number(stats.autoAttempts || 0)}`,
     `درخواست مستقیم با منشن/Reply: ${Number(stats.directCalls || 0)}`,
     `پاسخ‌های ارسال‌شده: ${Number(stats.replies || 0)}`,
     `سکوت یا پاسخ خالی مدل: ${Number(stats.noReplies || 0)}`,
@@ -1953,14 +2070,12 @@ async function aiAnalyticsDashboardText(env, config) {
     `<b>تعامل زنده</b>`,
     `واکنش‌های ایموجی موفق: ${Number(stats.reactions || 0)}`,
     `واکنش‌های ناموفق/غیرمجاز: ${Number(stats.reactionErrors || 0)}`,
-    `تلاش‌های شروع پیام تصادفی: ${randomAttempts}`,
-    `پیام‌های تصادفی ارسال‌شده: ${randomSent}`,
+    `هدف روزانه پیام‌های آغازگر: ${randomTarget || "خاموش"}؛ ارسال فقط با وجود فرصت طبیعی`,
     "",
     `آخرین پاسخ AI: ${stats.lastReplyAt ? dashboardTime(stats.lastReplyAt) : "امروز هنوز پاسخی ثبت نشده"}`,
     "<i>فقط شمارنده‌ها و اثرانگشت پاسخ‌ها نگهداری می‌شوند؛ متن مکالمات در این داشبورد ذخیره نمی‌شود.</i>"
   ].join("\n");
 }
-
 function behaviorModeKeyboard(config) {
   const current = config.interactionBehaviorMode || "balanced";
   const rows = Object.entries(AI_BEHAVIOR_MODES).map(([id, mode]) => [{ text: `${current === id ? "✅ " : ""}${mode.label}`, callback_data: `bm:behavior_mode_set:${id}` }]);
@@ -4094,7 +4209,7 @@ async function handleCallback(env, query) {
     const current = chanceMode ? Math.round(Number(config.autoParticipationChance || AI_AUTO_DEFAULT_REPLY_CHANCE) * 100) : Number(config.randomMessagesPerDay ?? 0);
     const rows = options.map(o => [{text:(o.v===current?"✅ ":"")+o.t,callback_data:"bm:"+(chanceMode?"auto_chance_set:":"random_daily_set:")+o.v}]);
     rows.push([{text:"⬅️ بازگشت",callback_data:"bm:interaction"}]);
-    await editCallbackMessage(env, query, chanceMode ? "<b>🎯 احتمال پاسخ خودجوش</b>\\nدرصد بالاتر علاوه بر بیشترشدن فرصت انتخاب، دستور مدل را هم برای پاسخ به شوخی و بحث‌های مرتبط بازتر می‌کند." : "<b>🎲 پیام‌های تصادفی روزانه</b>\\nبات در بازه‌های تصادفی روز، خودش یک پیام کوتاه یا شروع‌کننده بحث می‌فرستد؛ این گزینه مستقل از احتمال پاسخ به پیام اعضاست و با انتخاب «خاموش» غیرفعال می‌شود.", {inline_keyboard:rows});
+    await editCallbackMessage(env, query, chanceMode ? "<b>🎯 احتمال پاسخ خودجوش</b>\\nدرصد بالاتر علاوه بر بیشترشدن فرصت انتخاب، دستور مدل را هم برای پاسخ به شوخی و بحث‌های مرتبط بازتر می‌کند." : "<b>🎲 هدف روزانه پیام‌های آغازگر</b>\\nاین عدد فقط تعداد فرصت‌های احتمالی در ساعت‌های پراکنده تهران است؛ بات فقط وقتی گروه اخیراً فعال بوده، مکالمه آرام شده و بحث جدی نیست پیام می‌دهد. نوبت نامناسب حذف می‌شود و برای تکمیل هدف جبران نخواهد شد. در حالت خاموش هیچ پیام آغازگری ارسال نمی‌شود.", {inline_keyboard:rows});
     return;
   }
   if (action.startsWith("auto_chance_set:") || action.startsWith("random_daily_set:")) {
