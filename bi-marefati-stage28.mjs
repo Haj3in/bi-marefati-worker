@@ -1762,6 +1762,7 @@ async function maybeReactToMessage(env, message, config) {
   try {
     await telegram(env, "setMessageReaction", { chat_id: message.chat.id, message_id: message.message_id, reaction: [{ type: "emoji", emoji }] });
     AI_REACTION_DAILY_RUNTIME.set(chatId, { day, count: currentCount + 1 });
+    AI_LAST_BOT_ACTIVITY.set(chatId, now);
     await incrementDailyAIAnalytics(env, chatId, "reactions");
     return true;
   } catch (error) {
@@ -1899,11 +1900,11 @@ async function handleInteractionMessage(env, message, updateId = null) {
   if (wasCalled) { if (!callEnabled) return false; return runInteractionAI(env, message, updateId, config, "called"); }
 
   const reacted = reactionEnabled ? await maybeReactToMessage(env, message, config) : false;
-  if (!autoEnabled || !isEligibleForAutoParticipation(message)) return reacted;
+  if (reacted) return true;
+  if (!autoEnabled || !isEligibleForAutoParticipation(message)) return false;
   const chance = smartParticipationChance(config, message, activityCount);
   if (!chance || Math.random() >= chance) return reacted;
-  const handled = await runInteractionAI(env, message, updateId, config, "auto");
-  return handled || reacted;
+  return runInteractionAI(env, message, updateId, config, "auto");
 }
 // -------------------------
 // Reminders (Jalali calendar / Tehran time)
