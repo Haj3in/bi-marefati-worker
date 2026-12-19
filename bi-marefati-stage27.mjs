@@ -1604,6 +1604,74 @@ async function runScheduledRandomMessage(env, config, now) {
   state.nextMinute = minute + 45 + Math.floor(Math.random() * 100);
   await env.DB.put(key, JSON.stringify(state), { expirationTtl: 172800 });
 }
+function recordGroupActivity(message, now = Date.now()) {
+  const chatId = String(message?.chat?.id || "");
+  if (!chatId) return 1;
+  const recent = (AI_ACTIVITY_WINDOWS.get(chatId) || []).filter((stamp) => now - stamp <= AI_ACTIVITY_WINDOW_MS);
+  recent.push(now);
+  if (recent.length > 40) recent.splice(0, recent.length - 40);
+  AI_ACTIVITY_WINDOWS.set(chatId, recent);
+  if (AI_ACTIVITY_WINDOWS.size > 1000) {
+    for (const [key, stamps] of AI_ACTIVITY_WINDOWS) {
+      if (!stamps.length || now - stamps[stamps.length - 1] > AI_ACTIVITY_WINDOW_MS * 3) AI_ACTIVITY_WINDOWS.delete(key);
+    }
+  }
+  return recent.length;
+}
+
+function isSensitiveOrSeriousMessage(text) {
+  const value = normalizeInteractionText(text);
+  return /(تسلیت|فوت\s|فوتش|از دست داد|عزادار|بیمارستان|اورژانس|تصادف|سکته|سرطان|خودکشی|خودزنی|آسیب به خود|تجاوز|آزار جنسی|تهدید به قتل|خشونت خانگی|طلاق|جدایی دردناک)/u.test(value);
+}
+
+function normalizedAIReplyText(value) {
+  return String(value || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").toLowerCase().replace(/[\u200c\u200f\u202a-\u202e]/g, "").replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/gu, " ").trim();
+}
+
+function aiReplyFingerprint(value) {
+  const text = normalizedAIReplyText(value);
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i++) { hash ^= text.charCodeAt(i); hash = Math.imul(hash, 16777619); }
+  return (hash >>> 0).toString(36);
+}
+
+function aiReplyTokenSimilarity(a, b) {
+  const left = new Set(normalizedAIReplyText(a).split(" ").filter((word) => word.length > 2));
+  const right = new Set(normalizedAIReplyText(b).split(" ").filter((word) => word.length > 2));
+  if (!left.size || !right.size) return 0;
+  let intersection = 0;
+  for (const word of left) if (right.has(word)) intersection++;
+  return intersection / (left.size + right.size - intersection);
+}
+
+function isRecentRepeatedAIReply(chatId, replyText) {
+  const key = String(chatId);
+  const recent = AI_RECENT_REPLY_TEXTS.get(key) || [];
+  const normalized = normalizedAIReplyText(replyText);
+  const fingerprint = aiReplyFingerprint(replyText);
+  const repeated = recent.some((item) => item.fingerprint === fingerprint || aiReplyTokenSimilarity(item.text, normalized) >= 0.84);
+  if (!repeated) {
+    recent.push({ fingerprint, text: normalized });
+    if (recent.length > AI_RECENT_REPLY_LIMIT) recent.splice(0, recent.length - AI_RECENT_REPLY_LIMIT);
+    AI_RECENT_REPLY_TEXTS.set(key, recent);
+  }
+  return repeated;
+}
+
+function smartParticipationChance(config, message, activityCount, now = Date.now()) {
+  if (config.smartParticipationEnabled === false) return Number(config.autoParticipationChance || AI_AUTO_DEFAULT_REPLY_CHANCE);
+  const text = getTelegramMessageText(message);
+  if (isSensitiveOrSeriousMessage(text)) return 0;
+  const chatId = String(message.chat.id);
+  const lastBotAt = Number(AI_LAST_BOT_ACTIVITY.get(chatId) || 0);
+  if (lastBotAt && now - lastBotAt < AI_AUTO_SILENCE_COOLDOWN_MS) return 0;
+  let chance = [0.07, 0.15, 0.23].includes(Number(config.autoParticipationChance)) ? Number(config.autoParticipationChance) : AI_AUTO_DEFAULT_REPLY_CHANCE;
+  if (activityCount >= 8) chance *= 1.25;
+  else if (activityCount >= 4) chance *= 1.12;
+  else if (activityCount <= 1) chance *= 0.85;
+  if (/(\?|؟|خخ|هه|😂|🤣|😅|عجب|جدی|واقعاً|به نظرت|نظرت چیه)/u.test(text)) chance *= 1.12;
+  return Math.max(0, Math.min(0.55, chance));
+}
 function isEligibleForAutoParticipation(message) {
   const text = getTelegramMessageText(message);
   if (!text || text.length < 18 || text.length > AI_MAX_INPUT_CHARS) return false;
@@ -1620,88 +1688,80 @@ async function runInteractionAI(env, message, updateId, config, mode) {
     await env.DB.put(dedupKey, "1", { expirationTtl: 604800 });
   }
 
+  const tehranDay = getTehranDayKey();
+  const analyticsKey = `${AI_AUTO_DAILY_GROUP_PREFIX}${message.chat.id}:${tehranDay}`;
+  const rawStats = await env.DB.get(analyticsKey, "json");
+  const stats = rawStats && typeof rawStats === "object" && rawStats.day === tehranDay
+    ? { autoAttempts: 0, directCalls: 0, replies: 0, noReplies: 0, errors: 0, antiRepeatSuppressions: 0, replyHashes: [], ...rawStats }
+    : { day: tehranDay, autoAttempts: Number(rawStats) || 0, directCalls: 0, replies: 0, noReplies: 0, errors: 0, antiRepeatSuppressions: 0, replyHashes: [] };
+
   if (mode === "auto") {
-    const tehranDay = getTehranDayKey();
-    const autoGroupKey = `${AI_AUTO_DAILY_GROUP_PREFIX}${message.chat.id}:${tehranDay}`;
-    const autoGroupUsed = Number(await env.DB.get(autoGroupKey) || 0);
-    if (autoGroupUsed >= AI_AUTO_GROUP_DAILY_LIMIT) {
-      console.log("AI auto participation group cap reached:", { chatId: message.chat.id, group: autoGroupUsed });
+    if (stats.autoAttempts >= AI_AUTO_GROUP_DAILY_LIMIT) {
+      console.log("AI auto participation group cap reached:", { chatId: message.chat.id, attempts: stats.autoAttempts });
       return true;
     }
-    // Only the spontaneous participation path increments this counter. No global cap or cooldown.
-    await env.DB.put(autoGroupKey, String(autoGroupUsed + 1), { expirationTtl: 172800 });
-    console.log("AI spontaneous attempt accepted:", { chatId: message.chat.id, attempt: autoGroupUsed + 1 });
+    stats.autoAttempts += 1;
   } else {
-    // Direct mentions/replies have no daily cap and no code-level cooldown.
-    console.log("AI direct call accepted:", {
-      chatId: message.chat.id,
-      provider: config.aiProvider || "openrouter",
-      model: config.aiProvider === "manageit"
-        ? (config.manageItModel || MANAGEIT_DEFAULT_MODEL)
-        : config.aiProvider === "gemini"
-          ? (config.geminiModel || GEMINI_DEFAULT_MODEL)
-          : (config.openRouterModel || config.aiModel || OPENROUTER_DEFAULT_MODEL)
-    });
+    stats.directCalls += 1;
   }
 
-  let replyText;
   try {
-    replyText = await generateAIReply(env, message, config, mode);
-  } catch (error) {
-    console.error(`AI ${mode} request failed on primary/fallback providers:`, String(error?.message || error));
-    if (mode === "auto") return true; // Never send unsolicited fallback messages.
-    replyText = escapeTelegramHtml(AI_CONNECTION_ERROR_TEXT);
-  }
-
-  if (!replyText) {
-    console.log("AI chose not to join the conversation", { chatId: message.chat.id });
-    return true;
-  }
-
-  await sendText(env, message.chat.id, replyText, {
-    reply_parameters: {
-      message_id: message.message_id,
-      allow_sending_without_reply: true
+    let replyText;
+    try {
+      replyText = await generateAIReply(env, message, config, mode);
+    } catch (error) {
+      stats.errors += 1;
+      console.error(`AI ${mode} request failed on primary/fallback providers:`, String(error?.message || error));
+      if (mode === "auto") { stats.noReplies += 1; return true; }
+      replyText = escapeTelegramHtml(AI_CONNECTION_ERROR_TEXT);
     }
-  });
-  return true;
-}
 
+    if (!replyText) { stats.noReplies += 1; return true; }
+    if (mode === "auto" && (isRecentRepeatedAIReply(message.chat.id, replyText) || stats.replyHashes.includes(aiReplyFingerprint(replyText)))) {
+      stats.antiRepeatSuppressions += 1;
+      stats.noReplies += 1;
+      console.log("AI spontaneous reply suppressed as a recent repeat", { chatId: message.chat.id });
+      return true;
+    }
+
+    const extra = Number(message.message_id) > 0 ? { reply_parameters: { message_id: message.message_id, allow_sending_without_reply: true } } : {};
+    await sendText(env, message.chat.id, replyText, extra);
+    stats.replies += 1;
+    stats.lastReplyAt = new Date().toISOString();
+    if (mode === "auto") stats.replyHashes = [...(Array.isArray(stats.replyHashes) ? stats.replyHashes : []), aiReplyFingerprint(replyText)].slice(-AI_RECENT_REPLY_LIMIT);
+    AI_LAST_BOT_ACTIVITY.set(String(message.chat.id), Date.now());
+    return true;
+  } catch (error) {
+    stats.errors += 1;
+    console.error("AI interaction delivery failed:", String(error?.message || error));
+    return true;
+  } finally {
+    try { await env.DB.put(analyticsKey, JSON.stringify(stats), { expirationTtl: 172800 }); }
+    catch (analyticsError) { console.error("AI analytics save failed:", String(analyticsError?.message || analyticsError)); }
+  }
+}
 async function handleInteractionMessage(env, message, updateId = null) {
   if (!message?.chat || !["group", "supergroup"].includes(message.chat.type)) return false;
   if (!message.from || message.from.is_bot) return false;
-
   const config = await requireBoundGroup(env, message);
   if (!config || config.interactionEnabled === false) return false;
-
+  const activityCount = recordGroupActivity(message);
   const callEnabled = config.callResponseEnabled !== false;
   const autoEnabled = config.autoParticipationEnabled === true;
   if (!callEnabled && !autoEnabled) return false;
-
   let identity = null;
-  if (config.botUserId) {
-    identity = { id: Number(config.botUserId), username: config.botUsername || null };
-  } else {
-    try {
-      identity = await ensureBotIdentity(env, config);
-    } catch (error) {
-      console.error("Could not load bot identity for interaction:", error);
-      if (callEnabled) return false;
-    }
+  if (config.botUserId) identity = { id: Number(config.botUserId), username: config.botUsername || null };
+  else {
+    try { identity = await ensureBotIdentity(env, config); }
+    catch (error) { console.error("Could not load bot identity for interaction:", error); if (callEnabled) return false; }
   }
-
   const wasCalled = identity ? isBotCalled(message, identity) : false;
-  if (wasCalled) {
-    if (!callEnabled) return false;
-    return runInteractionAI(env, message, updateId, config, "called");
-  }
-
+  if (wasCalled) { if (!callEnabled) return false; return runInteractionAI(env, message, updateId, config, "called"); }
   if (!autoEnabled || !isEligibleForAutoParticipation(message)) return false;
-  const chance = [0.07, 0.15, 0.23].includes(Number(config.autoParticipationChance)) ? Number(config.autoParticipationChance) : AI_AUTO_DEFAULT_REPLY_CHANCE;
-  if (Math.random() >= chance) return false;
+  const chance = smartParticipationChance(config, message, activityCount);
+  if (!chance || Math.random() >= chance) return false;
   return runInteractionAI(env, message, updateId, config, "auto");
 }
-
 // -------------------------
 // Reminders (Jalali calendar / Tehran time)
 // -------------------------
