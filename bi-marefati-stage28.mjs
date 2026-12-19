@@ -277,7 +277,7 @@ async function listGroupConfigs(env) {
           ...config,
           autoParticipationEnabled: config.autoParticipationSettingsVersion === 1
             ? config.autoParticipationEnabled === true
-            : true,
+            : DEFAULT_GROUP_CONFIG.autoParticipationEnabled,
           autoParticipationSettingsVersion: 1
         });
       }
