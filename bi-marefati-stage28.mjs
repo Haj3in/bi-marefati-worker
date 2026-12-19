@@ -124,6 +124,8 @@ const DEFAULT_GROUP_CONFIG = {
   kvMode: "full",
   botUserId: null,
   botUsername: null,
+  botFirstName: null,
+  botLastName: null,
   schemaVersion: 2
 };
 
@@ -964,14 +966,28 @@ function interactionSettingsText(config) {
 }
 
 async function ensureBotIdentity(env, config) {
-  if (config.botUserId) {
-    return { id: Number(config.botUserId), username: config.botUsername || null };
+  // Older group configs only stored the numeric ID and username. Fetch getMe once
+  // to hydrate the Telegram display name as well.
+  if (config.botUserId && config.botFirstName) {
+    return {
+      id: Number(config.botUserId),
+      username: config.botUsername || null,
+      firstName: config.botFirstName,
+      lastName: config.botLastName || null
+    };
   }
   const me = await telegram(env, "getMe");
   config.botUserId = me.id;
   config.botUsername = me.username || null;
+  config.botFirstName = String(me.first_name || "بی‌معرفتی").slice(0, 80);
+  config.botLastName = String(me.last_name || "").slice(0, 80) || null;
   await saveGroupConfig(env, config);
-  return { id: Number(me.id), username: me.username || null };
+  return {
+    id: Number(me.id),
+    username: me.username || null,
+    firstName: config.botFirstName,
+    lastName: config.botLastName
+  };
 }
 
 function normalizeInteractionText(value) {
@@ -1033,14 +1049,36 @@ function getTelegramMessageText(message) {
   return String(message?.text || message?.caption || "").trim();
 }
 
-function buildAIUserMessage(message, mode = "called", modeChance = AI_AUTO_DEFAULT_REPLY_CHANCE) {
+function telegramUserLabel(user) {
+  if (!user) return "یکی از اعضای گروه";
+  const name = [user.first_name, user.last_name].filter(Boolean).join(" ").trim();
+  const username = String(user.username || "").replace(/^@/, "").trim();
+  return [name || "عضو گروه", username ? `@${username}` : ""].filter(Boolean).join(" ");
+}
+
+function buildAIUserMessage(message, mode = "called", modeChance = AI_AUTO_DEFAULT_REPLY_CHANCE, config = {}) {
   const currentText = getTelegramMessageText(message).slice(0, AI_MAX_INPUT_CHARS);
-  const repliedText = getTelegramMessageText(message.reply_to_message).slice(0, AI_MAX_INPUT_CHARS);
+  const repliedMessage = message.reply_to_message;
+  const repliedText = getTelegramMessageText(repliedMessage).slice(0, AI_MAX_INPUT_CHARS);
   const sections = [];
+  const ownBotReply = Boolean(
+    repliedMessage?.from?.is_bot &&
+    config.botUserId &&
+    Number(repliedMessage.from.id) === Number(config.botUserId)
+  );
+
+  if (message.from) {
+    sections.push(`گویندهٔ پیام فعلی: ${telegramUserLabel(message.from)}. این مشخصات برای تشخیص صاحب پیام است، نه بخشی از متن پیام.`);
+  }
 
   if (repliedText) {
-    const repliedName = message.reply_to_message?.from?.first_name || "یکی از اعضای گروه";
-    sections.push(`پیامی که کاربر به آن پاسخ داده است (از ${repliedName}):\n${repliedText}`);
+    if (ownBotReply) {
+      const botName = [config.botFirstName || repliedMessage.from.first_name || "بی‌معرفتی", config.botLastName || ""].filter(Boolean).join(" ");
+      const botUsername = config.botUsername || repliedMessage.from.username || "";
+      sections.push(`پیامی که کاربر به آن Reply کرده، پیام قبلی خودِ توست؛ متعلق به هویت خودت («${botName}»${botUsername ? `، @${botUsername}` : ""}) است، نه یک عضو دیگر. پیام قبلی تو:\n${repliedText}`);
+    } else {
+      sections.push(`پیامی که کاربر به آن پاسخ داده است (از ${telegramUserLabel(repliedMessage?.from)}):\n${repliedText}`);
+    }
   }
 
   sections.push(`پیام فعلی گروه:\n${currentText || "پیام متنی قابل‌خواندن وجود ندارد."}`);
@@ -1063,9 +1101,16 @@ function escapeTelegramHtml(value) {
 }
 
 function buildAISystemPrompt(config = {}) {
+  const telegramName = [config.botFirstName, config.botLastName].filter(Boolean).join(" ").trim();
+  const telegramUsername = String(config.botUsername || "").replace(/^@/, "");
+  const accountIdentity = telegramName || telegramUsername
+    ? `نام نمایشی حساب تلگرامی تو «${telegramName || "بی‌معرفتی"}» است${telegramUsername ? ` و یوزرنیمش @${telegramUsername} است` : ""}. این حساب و شخصیت «بی‌معرفتی» یک هویت واحد هستند؛ هر دو نام خودِ تو هستند، نه شخص دیگری.`
+    : "هویت تو همان شخصیت «بی‌معرفتی» است و نامی که در پیام Reply شده به حساب خودت تعلق دارد، تو را با عضو دیگری اشتباه نگیر.";
   return [
     "هویت و نقش:",
     "تو «بی‌معرفتی» هستی؛ عضو ثابت، مستقل و حاضر‌جواب یک گروه تلگرامی فارسی. با اعضا رفاقت داری و مثل ربات پشتیبانی، معلم رسمی یا دستیار چاپلوس حرف نمی‌زنی. شخصیتت شوخ، جسور، باهوش و موقع‌شناس است؛ خاطره و تجربه ساختگی به خودت نسبت نده.",
+    accountIdentity,
+    "وقتی درباره حرف، پیام یا کاری که خودت انجام داده‌ای صحبت می‌کنی، طبیعی و پیش‌فرض از اول‌شخص («من»، «خودم») استفاده کن. خودت را با نام «بی‌معرفتی» یا نام نمایشی تلگرام به شکل سوم‌شخص معرفی نکن؛ مثلاً نگو «بی‌معرفتی گفت» یا «بی‌معرفتی الان جواب می‌ده». فقط در شوخی آگاهانه، نقل‌قول یا وقتی کاربر صریحاً درباره نامت سؤال کرده، نام خودت را به کار ببر.",
     "زبان و ریتم:",
     "فارسی محاوره‌ای طبیعی ایران بنویس؛ کوتاه، روان، امروزی و شبیه چت واقعی تلگرام. ادبیات اداری، مقدمه‌های کلیشه‌ای، جمع‌بندی بی‌دلیل و تکرار catchphrase نداشته باش.",
     "درجه بی‌ادبی و فحش:",
@@ -1076,8 +1121,8 @@ function buildAISystemPrompt(config = {}) {
     "همیشه شوخی نکن. در بحث جدی، فنی، خبری یا تصمیم‌گیری، منطقی و دقیق باش و فقط در صورت تناسب چاشنی کوچکی از شخصیتت را حفظ کن. اگر کسی ناراحت، آسیب‌پذیر یا در بحران است، شوخی و فحش را کنار بگذار. اگر فضا شوخی است، لازم نیست رسمی یا بیش‌ازحد مؤدب شوی.",
     "رفتار در مشارکت خودجوش:",
     "وقتی بدون منشن یا Reply وارد بحث می‌شوی، مثل کسی رفتار کن که لازم نیست در هر موضوعی نظر بدهد. فقط وقتی نکته واقعاً مرتبط، بامزه یا مفیدی داری وارد شو. اگر چیزی برای اضافه‌کردن نیست، دقیقاً و بدون هیچ توضیح دیگری [[NO_REPLY]] برگردان. هرگز فقط برای پرکردن سکوت پیام بی‌ربط نفرست.",
-    "حافظه اعضای گروه:",
-    "ممکن است در پیام ورودی، لقب یا نکته‌های کوتاهی درباره بعضی اعضا به تو داده شود. این‌ها یادداشت‌های ثبت‌شده توسط مالک گروه هستند؛ فقط وقتی به بحث مربوط‌اند از آن‌ها برای شوخی دوستانه و متنوع استفاده کن. هرگز اطلاعات ثبت‌شده را به شکل راز، افشاگری یا واقعیت قطعی حساس مطرح نکن و اگر موضوع جدی یا شخص ناراحت است، از آن‌ها برای تمسخر استفاده نکن.",
+    "حافظه اعضای گروه و معنی لقب:",
+    "ممکن است برای هر عضو، نام واقعی تلگرام، یوزرنیم و یک لقب ثبت‌شده در ورودی ببینی. لقب فقط نام مستعار همان شخص است و به معنی وجود یک فرد جداگانه نیست؛ نام تلگرام، یوزرنیم و لقبِ یک شناسه را با هم تطبیق بده. اگر با آن شخص مستقیم حرف می‌زنی می‌توانی او را با لقب صدا کنی؛ اگر درباره‌اش حرف می‌زنی، ضمیر و مرجع را روشن نگه دار و لقب را به شخص دیگری نسبت نده. لقب دائمی ثبت‌شده بر لقب خودجوش مقدم است. یادداشت‌ها فقط وقتی به بحث مربوط‌اند استفاده شوند؛ آن‌ها را راز، افشاگری یا واقعیت قطعی حساس معرفی نکن و از آن‌ها برای تمسخر فرد ناراحت استفاده نکن.",
     "لقب خودجوش و موقتی:",
     "گاهی فقط وقتی موقعیت واقعاً بامزه و روشن است، می‌توانی برای شخصی که پیام فعلی از اوست یا پیامش به‌عنوان Reply نقل شده، یک لقب کوتاه و خلاقانه بسازی و همان یک بار در پاسخ به کار ببری. این لقب صرفاً شوخی همان لحظه است؛ هرگز نگو آن را ذخیره یا به خاطر سپرده‌ای و هرگز آن را به‌عنوان لقب دائمی معرفی نکن. در هر پاسخ حداکثر یک لقب؛ در بیشتر پاسخ‌ها اصلاً لقب نساز. از یک جمله خنثی یا اطلاعات ناکافی درباره شخصیت فرد لقب نساز. لقب بر اساس ظاهر، خانواده، اطلاعات خصوصی، موضوعات حساس یا آسیب‌پذیری فرد ممنوع است. در بحث جدی، فنی، مالی، پزشکی، ناراحتی یا بحران هیچ لقب خودجوشی نساز. اگر لقب واقعاً طبیعی و بامزه به ذهنت نمی‌رسد، کاملاً بی‌خیالش شو. لقب دائمی ثبت‌شده در حافظه مالک همیشه مقدم است و نباید با لقب خودجوش جایگزین شود.",
     "صداقت و زمینه:",
@@ -1531,15 +1576,16 @@ async function commitMomentaryNicknamePermission(env, permission) {
 }
 
 async function generateAIReply(env, message, config, mode = "called") {
-  // Economy mode intentionally skips member-memory and nickname-cooldown KV lookups.
-  const memoryContext = config.kvMode === "economy" ? "" : await buildMemberMemoryContext(env, message);
+  // Even in economy mode, keep the permanent alias for the current/replied-to
+  // member. Economy mode skips free-form notes and broader member lookups.
+  const memoryContext = await buildMemberMemoryContext(env, message, { nicknameOnly: config.kvMode === "economy" });
   const nicknamePermission = config.kvMode === "economy" ? null : await getMomentaryNicknamePermission(env, message);
   const nicknameContext = config.kvMode === "economy"
-    ? "حالت اقتصادی فعال است؛ برای کاهش درخواست‌های ذخیره‌سازی از حافظه اعضا یا لقب موقتی استفاده نکن و لقب جدید نساز."
+    ? "حالت اقتصادی فعال است؛ لقب دائمی‌ای که در تطبیق اعضای همین نوبت آمده قابل استفاده است، اما یادداشت‌های آزاد و لقب موقتی را نخوان/نساز."
     : nicknamePermission
       ? "اجازه محدود لقب خودجوش: برای این نوبت فقط در صورت تناسب واقعی، می‌توانی یک لقب موقتی برای گوینده پیام فعلی (یا نویسنده پیام Reply شده) بسازی. این اجازه به معنی اجبار نیست؛ اگر طبیعی نیست استفاده نکن. این لقب نباید ذخیره شود."
       : "در این نوبت اجازه ساخت لقب خودجوش نداری؛ از لقب‌سازی صرف‌نظر کن و فقط از لقب دائمی ثبت‌شده در حافظه، اگر وجود دارد، استفاده کن.";
-  const userContent = [buildAIUserMessage(message, mode, config.autoParticipationChance), memoryContext, nicknameContext].filter(Boolean).join("\n\n");
+  const userContent = [buildAIUserMessage(message, mode, config.autoParticipationChance, config), memoryContext, nicknameContext].filter(Boolean).join("\n\n");
   const messages = [
     { role: "system", content: buildAISystemPrompt(config) },
     { role: "user", content: userContent }
@@ -1934,8 +1980,14 @@ async function handleInteractionMessage(env, message, updateId = null) {
 
   let identity = null;
   if (callEnabled || autoEnabled) {
-    if (config.botUserId) identity = { id: Number(config.botUserId), username: config.botUsername || null };
-    else {
+    if (config.botUserId && config.botFirstName) {
+      identity = {
+        id: Number(config.botUserId),
+        username: config.botUsername || null,
+        firstName: config.botFirstName,
+        lastName: config.botLastName || null
+      };
+    } else {
       try { identity = await ensureBotIdentity(env, config); }
       catch (error) { console.error("Could not load bot identity for interaction:", error); if (callEnabled) return false; }
     }
@@ -2916,7 +2968,7 @@ async function handleNicknameCommand(env, config, message, args) {
   memory.nickname = nickname;
   await saveMemberMemory(env, message.chat.id, target.userId, memory);
   await sendText(env, message.chat.id,
-    `🏷️ لقب <b>${escapeTelegramHtml(target.displayName || target.firstName || target.userId)}</b> ثبت شد: <b>${escapeTelegramHtml(nickname)}</b>`);
+    `🏷️ لقب ثبت شد\n👤 نام تلگرام: <b>${escapeTelegramHtml(target.displayName || target.firstName || target.userId)}</b>${target.username ? ` (@${escapeTelegramHtml(target.username)})` : ""}\n🏷️ لقب: <b>${escapeTelegramHtml(nickname)}</b>\nاین لقب به همین عضو و همین شناسه تعلق دارد.`);
   return true;
 }
 
@@ -2944,28 +2996,60 @@ async function handleOwnerMemberMemory(env, message) {
   return true;
 }
 
-async function buildMemberMemoryContext(env, message) {
+async function buildMemberMemoryContext(env, message, { nicknameOnly = false } = {}) {
   const chatId = message?.chat?.id;
   if (!chatId) return "";
-  const members = (await env.DB.get(knownMembersKey(chatId), "json")) || {};
+
+  // Economy mode still resolves permanent nicknames for the current speaker and
+  // replied-to human. It skips free-form notes and username-wide member lookups.
+  const rawMembers = nicknameOnly ? {} : await env.DB.get(knownMembersKey(chatId), "json");
+  const members = rawMembers && typeof rawMembers === "object" && !Array.isArray(rawMembers) ? rawMembers : {};
   const targets = new Map();
-  if (message.from?.id) targets.set(String(message.from.id), members[String(message.from.id)] || { userId: String(message.from.id), displayName: message.from.first_name || "عضو" });
-  const text = getTelegramMessageText(message);
-  for (const match of text.matchAll(/@([A-Za-z0-9_]{3,})/g)) {
-    const found = await findKnownMemberByUsername(env, chatId, match[1]);
-    if (found) targets.set(String(found.userId), found);
+  const addTelegramUser = (user) => {
+    if (!user?.id || user.is_bot) return;
+    const id = String(user.id);
+    const existing = members[id] || {};
+    const firstName = String(user.first_name || existing.firstName || "عضو").slice(0, 80);
+    const lastName = String(user.last_name || existing.lastName || "").slice(0, 80);
+    targets.set(id, {
+      ...existing,
+      userId: id,
+      firstName,
+      lastName,
+      displayName: [firstName, lastName].filter(Boolean).join(" "),
+      username: String(user.username || existing.username || "").replace(/^@/, "")
+    });
+  };
+
+  addTelegramUser(message.from);
+  if (!nicknameOnly) {
+    const text = getTelegramMessageText(message);
+    for (const match of text.matchAll(/@([A-Za-z0-9_]{3,})/g)) {
+      const found = await findKnownMemberByUsername(env, chatId, match[1]);
+      if (found) targets.set(String(found.userId), found);
+    }
   }
-  if (message.reply_to_message?.from?.id) {
-    const id = String(message.reply_to_message.from.id);
-    targets.set(id, members[id] || { userId: id, displayName: message.reply_to_message.from.first_name || "عضو" });
-  }
+  addTelegramUser(message.reply_to_message?.from);
+
   const lines = [];
   for (const [userId, member] of [...targets.entries()].slice(0, 4)) {
     const memory = await getMemberMemory(env, chatId, userId);
+    if (nicknameOnly) {
+      if (!memory.nickname) continue;
+      const canonicalName = member.displayName || member.firstName || "عضو";
+      const username = member.username ? ` (@${member.username})` : "";
+      lines.push(`شناسهٔ همین عضو: نام تلگرامی «${canonicalName}»${username}؛ لقب دائمی ثبت‌شده «${memory.nickname}». نام تلگرام و لقب، هر دو متعلق به همین یک نفرند.`);
+      continue;
+    }
     if (!memory.nickname && !memory.notes.length) continue;
-    lines.push(`${member.displayName || member.firstName || "عضو"}: ${memory.nickname ? `لقب: ${memory.nickname}. ` : ""}${memory.notes.length ? `نکته‌ها و شوخی‌های ثبت‌شده: ${memory.notes.join(" | ")}` : ""}`);
+    const canonicalName = member.displayName || member.firstName || "عضو";
+    const username = member.username ? ` (@${member.username})` : "";
+    lines.push(`شناسهٔ همین عضو: نام تلگرامی «${canonicalName}»${username}${memory.nickname ? `؛ لقب دائمی ثبت‌شده «${memory.nickname}»` : ""}. ${memory.notes.length ? `نکته‌های ثبت‌شده: ${memory.notes.join(" | ")}` : ""} نام تلگرام و لقب به یک نفر تعلق دارند.`);
   }
-  return lines.length ? `حافظه ثبت‌شده درباره اعضای حاضر/نام‌برده‌شده (از این اطلاعات فقط در صورت تناسب و بدون ادعای خاطره‌سازی استفاده کن):\n${lines.join("\n")}` : "";
+  if (!lines.length) return "";
+  return nicknameOnly
+    ? `تطبیق لقب دائمی اعضای همین نوبت (فقط نام مستعارِ شناسهٔ واقعی فرد است؛ لقب را با شخص دیگری اشتباه نگیر):\n${lines.join("\n")}`
+    : `حافظه و تطبیق هویت اعضای حاضر/نام‌برده‌شده (نام تلگرام، یوزرنیم و لقب به یک شناسه تعلق دارند):\n${lines.join("\n")}`;
 }
 
 function isRegisterableMemberMessage(message) {
