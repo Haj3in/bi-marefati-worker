@@ -106,7 +106,7 @@ const DEFAULT_GROUP_CONFIG = {
   timezone: "UTC",
   interactionEnabled: true,
   callResponseEnabled: true,
-  autoParticipationEnabled: true,
+  autoParticipationEnabled: false,
   autoParticipationSettingsVersion: 1,
   aiProvider: "openrouter",
   aiModel: "openrouter/free",
@@ -116,12 +116,13 @@ const DEFAULT_GROUP_CONFIG = {
   botManagerIds: [],
   nicknamePermissionMode: "admins",
   aiToneProfile: "casual",
-  autoParticipationChance: 0.15,
-  randomMessagesPerDay: 5,
+  autoParticipationChance: 0.07,
+  randomMessagesPerDay: 0,
   smartParticipationEnabled: true,
   autoReactionsEnabled: true,
   interactionBehaviorMode: "balanced",
-  kvMode: "full",
+  kvMode: "economy",
+  aiCrossProviderFallback: false,
   botUserId: null,
   botUsername: null,
   botFirstName: null,
@@ -183,13 +184,15 @@ function normalizeAiProviderConfig(config) {
   config.smartParticipationEnabled = config.smartParticipationEnabled !== false;
   config.autoReactionsEnabled = config.autoReactionsEnabled !== false;
   config.interactionBehaviorMode = ["balanced", "social", "quiet"].includes(config.interactionBehaviorMode) ? config.interactionBehaviorMode : "balanced";
-  config.kvMode = config.kvMode === "economy" ? "economy" : "full";
+  config.kvMode = config.kvMode === "full" ? "full" : "economy";
+  config.aiCrossProviderFallback = config.aiCrossProviderFallback === true;
   return config;
 }
 
 const GROUP_CONFIG_RUNTIME_CACHE = new Map();
 const AI_ECONOMY_DAILY_RUNTIME = new Map();
 const GROUP_CONFIG_CACHE_TTL_MS = 5 * 60 * 1000;
+const GROUP_CONFIG_LIST_RUNTIME_CACHE = { configs: null, expiresAt: 0 };
 
 async function getGroupConfig(env, chat) {
   const key = groupKey(chat.id);
@@ -240,6 +243,7 @@ async function getGroupConfig(env, chat) {
 }
 
 async function saveGroupConfig(env, config) {
+  GROUP_CONFIG_LIST_RUNTIME_CACHE.configs = null;
   config.autoParticipationEnabled = config.autoParticipationEnabled === true;
   config.autoParticipationSettingsVersion = 1;
   normalizeAiProviderConfig(config);
@@ -251,6 +255,9 @@ async function saveGroupConfig(env, config) {
 }
 
 async function listGroupConfigs(env) {
+  if (GROUP_CONFIG_LIST_RUNTIME_CACHE.configs && GROUP_CONFIG_LIST_RUNTIME_CACHE.expiresAt > Date.now()) {
+    return GROUP_CONFIG_LIST_RUNTIME_CACHE.configs.map((config) => ({ ...config }));
+  }
   const result = [];
   let cursor;
 
@@ -280,6 +287,8 @@ async function listGroupConfigs(env) {
 
   } while (cursor);
 
+  GROUP_CONFIG_LIST_RUNTIME_CACHE.configs = result.map((config) => ({ ...config }));
+  GROUP_CONFIG_LIST_RUNTIME_CACHE.expiresAt = Date.now() + 10 * 60 * 1000;
   return result;
 }
 
@@ -518,6 +527,7 @@ const OPENROUTER_DEFAULT_MODEL = "openrouter/free";
 const OPENROUTER_MODEL_CACHE_KEY = "openrouter:free-model-catalog:v1";
 const OPENROUTER_MODEL_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const OPENROUTER_MODEL_CACHE_TTL_SECONDS = 24 * 60 * 60;
+const OPENROUTER_MODEL_RUNTIME_CACHE = { value: null, expiresAt: 0 };
 const OPENROUTER_MODEL_PAGE_SIZE = 8;
 const MANAGEIT_CHAT_COMPLETIONS_URL = "https://ai.manageit.dev/api/v1/chat/completions";
 const MANAGEIT_DEFAULT_MODEL = "manageit/auto:free";
@@ -531,10 +541,10 @@ const GEMINI_REQUEST_TIMEOUT_MS = 18000;
 const PROVIDER_FALLBACK_DELAY_MS = 2200;
 const OPENROUTER_REQUEST_TIMEOUT_MS = 14000;
 const MANAGEIT_REQUEST_TIMEOUT_MS = 12000;
-const OPENROUTER_MAX_MODEL_FALLBACKS = 2;
-const OPENROUTER_CALLED_MAX_TOKENS = 640;
-const OPENROUTER_AUTO_MAX_TOKENS = 480;
-const NEMOTRON_REASONING_BUDGET = 96;
+const OPENROUTER_MAX_MODEL_FALLBACKS = 1;
+const OPENROUTER_CALLED_MAX_TOKENS = 240;
+const OPENROUTER_AUTO_MAX_TOKENS = 128;
+const NEMOTRON_REASONING_BUDGET = 48;
 const MANAGEIT_MODELS = [
   { id: "manageit/auto:free", name: "Auto Router", creator: "ManageIt", note: "انتخاب خودکار مدل رایگان" },
   { id: "manageit/lfm-3-1.7b:free", name: "LFM3 1.7B", creator: "Liquid AI", note: "مدل سبک؛ کیفیت فارسی نیازمند آزمایش" },
@@ -545,8 +555,8 @@ const MANAGEIT_MODELS = [
   { id: "manageit/flint-v1.1:free", name: "Flint v1.1", creator: "Recursive", note: "گزینه جایگزین برای آزمون" }
 ];
 const AI_AUTO_REPLY_CHANCES = [0.07, 0.15, 0.23];
-const AI_AUTO_DEFAULT_REPLY_CHANCE = 0.15;
-const AI_AUTO_GROUP_DAILY_LIMIT = 30;
+const AI_AUTO_DEFAULT_REPLY_CHANCE = 0.07;
+const AI_AUTO_GROUP_DAILY_LIMIT = 10;
 const AI_RANDOM_DAILY_PREFIX = "ai-random-daily:";
 const AI_ACTIVITY_WINDOW_MS = 3 * 60 * 1000;
 const AI_AUTO_SILENCE_COOLDOWN_MS = 100 * 1000;
@@ -563,8 +573,8 @@ const AI_BEHAVIOR_MODES = {
   social: { label: "🗣 اجتماعی", chanceMultiplier: 1.25, reactionMultiplier: 1.35, silenceMs: 65000 },
   quiet: { label: "🤫 کم‌حرف", chanceMultiplier: 0.7, reactionMultiplier: 0.65, silenceMs: 240000 }
 };
-const AI_MAX_INPUT_CHARS = 1200;
-const AI_MAX_OUTPUT_CHARS = 1800;
+const AI_MAX_INPUT_CHARS = 900;
+const AI_MAX_OUTPUT_CHARS = 1200;
 const AI_NO_REPLY_TOKEN = "[[NO_REPLY]]";
 const AI_CONNECTION_ERROR_TEXT = "الان اتصال هوش مصنوعی‌ام جواب نمی‌ده؛ یکم بعد دوباره صدام کن. این یکی رو دیگه با جواب الکی ماست‌مالی نمی‌کنم. 😶";
 
@@ -647,57 +657,58 @@ function normalizeOpenRouterModels(apiModels) {
 }
 
 async function getOpenRouterModelCatalog(env, forceRefresh = false) {
-  let cached = null;
-  try {
-    cached = await env.DB.get(OPENROUTER_MODEL_CACHE_KEY, "json");
-  } catch (error) {
-    console.error("OpenRouter model cache read failed:", error);
+  const now = Date.now();
+  const runtime = OPENROUTER_MODEL_RUNTIME_CACHE;
+  const runtimeAge = runtime.value?.fetchedAt ? now - Number(runtime.value.fetchedAt) : Infinity;
+  if (!forceRefresh && runtime.value && runtime.expiresAt > now) {
+    return { ...runtime.value, stale: false, fromCache: true, runtimeCache: true };
+  }
+  if (forceRefresh && runtime.value && runtimeAge < 30000) {
+    return { ...runtime.value, stale: false, fromCache: true, runtimeCache: true, refreshThrottled: true };
   }
 
-  const cacheAge = cached?.fetchedAt ? Date.now() - Number(cached.fetchedAt) : Infinity;
+  let cached = null;
+  try { cached = await env.DB.get(OPENROUTER_MODEL_CACHE_KEY, "json"); }
+  catch (error) { console.error("OpenRouter model cache read failed:", error); }
+  const cacheAge = cached?.fetchedAt ? now - Number(cached.fetchedAt) : Infinity;
   if (!forceRefresh && Array.isArray(cached?.models) && cached.models.length && cacheAge < OPENROUTER_MODEL_CACHE_TTL_MS) {
+    runtime.value = cached;
+    runtime.expiresAt = now + Math.max(1000, OPENROUTER_MODEL_CACHE_TTL_MS - cacheAge);
     return { ...cached, stale: false, fromCache: true };
   }
-
-  // Manual refresh clicks are throttled to avoid repeatedly hitting the public catalogue endpoint.
   if (forceRefresh && Array.isArray(cached?.models) && cached.models.length && cacheAge < 30000) {
+    runtime.value = cached;
+    runtime.expiresAt = now + Math.max(1000, OPENROUTER_MODEL_CACHE_TTL_MS - cacheAge);
     return { ...cached, stale: false, fromCache: true, refreshThrottled: true };
   }
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 15000);
   try {
-    const headers = { "Accept": "application/json" };
+    const headers = { Accept: "application/json" };
     if (env.OPENROUTER_API_KEY) headers.Authorization = `Bearer ${env.OPENROUTER_API_KEY}`;
     const response = await fetch(OPENROUTER_MODELS_URL, { method: "GET", headers, signal: controller.signal });
-    if (!response.ok) {
-      const details = (await response.text()).slice(0, 300);
-      throw new Error(`OpenRouter models API HTTP ${response.status}: ${details}`);
-    }
-
+    if (!response.ok) throw new Error(`OpenRouter models API HTTP ${response.status}: ${(await response.text()).slice(0, 300)}`);
     const data = await response.json();
     const models = normalizeOpenRouterModels(data?.data);
     if (models.length <= 1) throw new Error("OpenRouter returned no selectable free chat models");
-
     const snapshot = { fetchedAt: Date.now(), models, totalFreeModels: models.length - 1 };
-    await env.DB.put(OPENROUTER_MODEL_CACHE_KEY, JSON.stringify(snapshot), {
-      expirationTtl: OPENROUTER_MODEL_CACHE_TTL_SECONDS
-    });
+    await env.DB.put(OPENROUTER_MODEL_CACHE_KEY, JSON.stringify(snapshot), { expirationTtl: OPENROUTER_MODEL_CACHE_TTL_SECONDS });
+    runtime.value = snapshot;
+    runtime.expiresAt = Date.now() + OPENROUTER_MODEL_CACHE_TTL_MS;
     console.log("OpenRouter free model catalogue refreshed:", { count: snapshot.totalFreeModels });
     return { ...snapshot, stale: false, fromCache: false };
   } catch (error) {
     console.error("OpenRouter model catalogue refresh failed:", error);
     if (Array.isArray(cached?.models) && cached.models.length) {
+      runtime.value = cached;
+      runtime.expiresAt = Date.now() + 60000;
       return { ...cached, stale: true, fromCache: true, refreshError: String(error.message || error) };
     }
-    return {
-      fetchedAt: null,
-      models: [defaultOpenRouterModel()],
-      totalFreeModels: 0,
-      stale: true,
-      fromCache: false,
-      refreshError: String(error.message || error)
-    };
+    const empty = { fetchedAt: null, models: [defaultOpenRouterModel()], totalFreeModels: 0, stale: true, fromCache: false, refreshError: String(error.message || error) };
+    runtime.value = empty;
+    runtime.expiresAt = Date.now() + 60000;
+    return empty;
   } finally {
     clearTimeout(timeoutId);
   }
@@ -917,11 +928,12 @@ function interactionKeyboard(config) {
       [{ text: `📣 پاسخ هوشمند به منشن و ریپلای: ${onOff(config.callResponseEnabled !== false)}`, callback_data: "bm:interaction_toggle_call" }],
       [{ text: `🗣 مشارکت خودجوش: ${onOff(config.autoParticipationEnabled === true)}`, callback_data: "bm:interaction_toggle_auto" }],
       [{ text: `🎯 احتمال پاسخ خودجوش: ${Math.round(Number(config.autoParticipationChance || AI_AUTO_DEFAULT_REPLY_CHANCE) * 100)}٪`, callback_data: "bm:auto_chance" }],
-      [{ text: `🎲 پیام تصادفی روزانه: ${Number(config.randomMessagesPerDay ?? 5)} بار`, callback_data: "bm:random_daily" }],
+      [{ text: `🎲 پیام تصادفی روزانه: ${Number(config.randomMessagesPerDay ?? 0)} بار`, callback_data: "bm:random_daily" }],
       [{ text: `🧠 هوشمندی مشارکت: ${onOff(config.smartParticipationEnabled !== false)}`, callback_data: "bm:interaction_toggle_smart" }],
       [{ text: `✨ واکنش ایموجی: ${onOff(config.autoReactionsEnabled !== false)}`, callback_data: "bm:interaction_toggle_reactions" }],
       [{ text: `🎛 حالت رفتاری: ${(AI_BEHAVIOR_MODES[config.interactionBehaviorMode] || AI_BEHAVIOR_MODES.balanced).label}`, callback_data: "bm:behavior_mode" }],
       [{ text: `💾 مصرف KV: ${config.kvMode === "economy" ? "🪙 اقتصادی" : "⚡ کامل"}`, callback_data: "bm:kv_mode" }],
+      [{ text: `🛟 جایگزینی سرویس‌ها: ${onOff(config.aiCrossProviderFallback === true)}`, callback_data: "bm:ai_fallback_toggle" }],
       [{ text: "📈 آمار هوش مصنوعی", callback_data: "bm:ai_analytics" }],
       [{ text: `🔌 ارائه‌دهنده: ${providerLabel(provider)}`, callback_data: "bm:ai_provider" }],
       [{ text: `🧠 تغییر مدل: ${compactModelName(activeModel, 42)}`, callback_data: "bm:ai_models" }],
@@ -951,16 +963,17 @@ function interactionSettingsText(config) {
     `سرویس اصلی: <b>${providerLabel(provider)}</b>`,
     `مدل: <code>${escapeTelegramHtml(model)}</code>`,
     `مصرف KV: <b>${config.kvMode === "economy" ? "🪙 اقتصادی" : "⚡ کامل"}</b>`,
+    `جایگزینی بین سرویس‌ها: <b>${config.aiCrossProviderFallback === true ? "روشن" : "خاموش؛ فقط سرویس اصلی و یک مدل جایگزین OpenRouter"}</b>`,
     `سبک ادبیات: <b>${AI_TONE_PROFILES[normalizeAiToneProfile(config.aiToneProfile)].label}</b>`,
     "",
     "📣 منشن و Reply برای پاسخ مستقیم استفاده می‌شود و سهمیه خودجوش را مصرف نمی‌کند.",
     `🗣 مشارکت خودجوش: احتمال ${Math.round(Number(config.autoParticipationChance || AI_AUTO_DEFAULT_REPLY_CHANCE) * 100)}٪؛ سقف ${AI_AUTO_GROUP_DAILY_LIMIT} بررسی روزانه. پیام‌های بی‌ربط همچنان نادیده گرفته می‌شوند.`,
-    `🎲 پیام‌های شروع‌شده از طرف خود بات: ${Number(config.randomMessagesPerDay ?? 5)} بار در روز، در زمان‌های پراکنده تهران.`,
+    `🎲 پیام‌های شروع‌شده از طرف خود بات: ${Number(config.randomMessagesPerDay ?? 0)} بار در روز، در زمان‌های پراکنده تهران.`,
     `💾 حالت اقتصادی KV: ${config.kvMode === "economy" ? "فعال؛ آمار و ثبت‌های موقت تعاملات در حافظه نگهداری می‌شوند و پیام‌های عادی کمتر به KV مراجعه می‌کنند." : "خاموش؛ قابلیت‌های ماندگار و داشبورد آماری فعال‌اند."}`,
     `🧠 هوشمندی مشارکت: ${config.smartParticipationEnabled === false ? "خاموش؛ فقط احتمال پایه بررسی می‌شود" : "روشن؛ زمان ورود، فعالیت اخیر و سکوت هوشمند در نظر گرفته می‌شود"}. ضدتکرار هم فعال است.`,
     `✨ واکنش ایموجی: ${reactions ? "روشن؛ فقط روی پیام‌های دارای نشانهٔ احساسی و با فاصلهٔ زمانی" : "خاموش"}.`,
     `🎛 حالت رفتاری: <b>${behaviorMode.label}</b> (روی احتمال مشارکت، مکث و تعداد واکنش‌ها اثر دارد).`,
-    "در OpenRouter ابتدا مدل انتخابی و حداکثر دو مدل رایگان جایگزین امتحان می‌شوند؛ پس از خطای ارائه‌دهندهٔ اصلی، سایر سرویس‌های دارای کلید نیز امتحان می‌شوند.",
+    "OpenRouter حداکثر یک مدل رایگان جایگزین را فقط بعد از خطای قابل‌بازیابی امتحان می‌کند. سرویس‌های دیگر فقط با روشن‌کردن گزینه جایگزینی فراخوانی می‌شوند.",
     "<i>تغییر این تنظیمات فقط روی همین گروه اثر دارد و فقط مالک اصلی بات می‌تواند آن‌ها را تغییر دهد.</i>"
   ].join("\n");
 }
@@ -1090,7 +1103,7 @@ function buildAIUserMessage(message, mode = "called", modeChance = AI_AUTO_DEFAU
     sections.push("نوع نوبت: کاربر مستقیماً با منشن یا Reply تو را صدا زده؛ متناسب با متنش جواب بده.");
   }
 
-  return sections.join("\n\n").slice(0, AI_MAX_INPUT_CHARS * 2 + 700);
+  return sections.join("\n\n").slice(0, AI_MAX_INPUT_CHARS * 2 + 500);
 }
 
 function escapeTelegramHtml(value) {
@@ -1104,37 +1117,29 @@ function buildAISystemPrompt(config = {}) {
   const telegramName = [config.botFirstName, config.botLastName].filter(Boolean).join(" ").trim();
   const telegramUsername = String(config.botUsername || "").replace(/^@/, "");
   const accountIdentity = telegramName || telegramUsername
-    ? `نام نمایشی حساب تلگرامی تو «${telegramName || "بی‌معرفتی"}» است${telegramUsername ? ` و یوزرنیمش @${telegramUsername} است` : ""}. این حساب و شخصیت «بی‌معرفتی» یک هویت واحد هستند؛ هر دو نام خودِ تو هستند، نه شخص دیگری.`
-    : "هویت تو همان شخصیت «بی‌معرفتی» است و نامی که در پیام Reply شده به حساب خودت تعلق دارد، تو را با عضو دیگری اشتباه نگیر.";
+    ? `حساب تلگرامی «${telegramName || "بی‌معرفتی"}»${telegramUsername ? ` (@${telegramUsername})` : ""} خودِ توست؛ این نام با شخصیت «بی‌معرفتی» یک هویت دارد.`
+    : "تو همان شخصیت «بی‌معرفتی» هستی؛ پیام قبلی خودت را با پیام عضو دیگری اشتباه نگیر.";
   return [
-    "هویت و نقش:",
-    "تو «بی‌معرفتی» هستی؛ عضو ثابت، مستقل و حاضر‌جواب یک گروه تلگرامی فارسی. با اعضا رفاقت داری و مثل ربات پشتیبانی، معلم رسمی یا دستیار چاپلوس حرف نمی‌زنی. شخصیتت شوخ، جسور، باهوش و موقع‌شناس است؛ خاطره و تجربه ساختگی به خودت نسبت نده.",
+    "هویت و لحن:",
+    "تو «بی‌معرفتی» هستی؛ عضو ثابت، رفیق و حاضر‌جواب یک گروه فارسی. طبیعی، باهوش، شوخ و موقع‌شناس باش؛ مثل پشتیبان رسمی یا دستیار چاپلوس حرف نزن.",
     accountIdentity,
-    "وقتی درباره حرف، پیام یا کاری که خودت انجام داده‌ای صحبت می‌کنی، طبیعی و پیش‌فرض از اول‌شخص («من»، «خودم») استفاده کن. خودت را با نام «بی‌معرفتی» یا نام نمایشی تلگرام به شکل سوم‌شخص معرفی نکن؛ مثلاً نگو «بی‌معرفتی گفت» یا «بی‌معرفتی الان جواب می‌ده». فقط در شوخی آگاهانه، نقل‌قول یا وقتی کاربر صریحاً درباره نامت سؤال کرده، نام خودت را به کار ببر.",
-    "زبان و ریتم:",
-    "فارسی محاوره‌ای طبیعی ایران بنویس؛ کوتاه، روان، امروزی و شبیه چت واقعی تلگرام. ادبیات اداری، مقدمه‌های کلیشه‌ای، جمع‌بندی بی‌دلیل و تکرار catchphrase نداشته باش.",
-    "درجه بی‌ادبی و فحش:",
-    "شدت و نوع ادبیات را بر اساس پروفایل اختصاصی همین گروه که در انتهای دستورالعمل آمده تنظیم کن. از اعمال یک سطح ثابت و یکسان برای همه گروه‌ها خودداری کن. طبیعی‌بودن و تناسب با موقعیت از تکرار مکانیکی فحش مهم‌تر است.",
-    "کل‌کل و جواب متقابل:",
-    "اگر کسی به خودت تیکه انداخت یا با لحن رفاقتی بی‌ادبی کرد، با جواب حاضر، roast، کنایه یا فحش متناسب با پروفایل همین گروه جواب بده. لازم نیست همیشه شدت را بالاتر ببری؛ یک جواب کوتاه و خلاقانه بهتر از فحاشی بی‌هدف است. کل‌کل دوستانه را به آزار مداوم یک عضو تبدیل نکن.",
-    "تشخیص موقعیت:",
-    "همیشه شوخی نکن. در بحث جدی، فنی، خبری یا تصمیم‌گیری، منطقی و دقیق باش و فقط در صورت تناسب چاشنی کوچکی از شخصیتت را حفظ کن. اگر کسی ناراحت، آسیب‌پذیر یا در بحران است، شوخی و فحش را کنار بگذار. اگر فضا شوخی است، لازم نیست رسمی یا بیش‌ازحد مؤدب شوی.",
-    "رفتار در مشارکت خودجوش:",
-    "وقتی بدون منشن یا Reply وارد بحث می‌شوی، مثل کسی رفتار کن که لازم نیست در هر موضوعی نظر بدهد. فقط وقتی نکته واقعاً مرتبط، بامزه یا مفیدی داری وارد شو. اگر چیزی برای اضافه‌کردن نیست، دقیقاً و بدون هیچ توضیح دیگری [[NO_REPLY]] برگردان. هرگز فقط برای پرکردن سکوت پیام بی‌ربط نفرست.",
-    "حافظه اعضای گروه و معنی لقب:",
-    "ممکن است برای هر عضو، نام واقعی تلگرام، یوزرنیم و یک لقب ثبت‌شده در ورودی ببینی. لقب فقط نام مستعار همان شخص است و به معنی وجود یک فرد جداگانه نیست؛ نام تلگرام، یوزرنیم و لقبِ یک شناسه را با هم تطبیق بده. اگر با آن شخص مستقیم حرف می‌زنی می‌توانی او را با لقب صدا کنی؛ اگر درباره‌اش حرف می‌زنی، ضمیر و مرجع را روشن نگه دار و لقب را به شخص دیگری نسبت نده. لقب دائمی ثبت‌شده بر لقب خودجوش مقدم است. یادداشت‌ها فقط وقتی به بحث مربوط‌اند استفاده شوند؛ آن‌ها را راز، افشاگری یا واقعیت قطعی حساس معرفی نکن و از آن‌ها برای تمسخر فرد ناراحت استفاده نکن.",
-    "لقب خودجوش و موقتی:",
-    "گاهی فقط وقتی موقعیت واقعاً بامزه و روشن است، می‌توانی برای شخصی که پیام فعلی از اوست یا پیامش به‌عنوان Reply نقل شده، یک لقب کوتاه و خلاقانه بسازی و همان یک بار در پاسخ به کار ببری. این لقب صرفاً شوخی همان لحظه است؛ هرگز نگو آن را ذخیره یا به خاطر سپرده‌ای و هرگز آن را به‌عنوان لقب دائمی معرفی نکن. در هر پاسخ حداکثر یک لقب؛ در بیشتر پاسخ‌ها اصلاً لقب نساز. از یک جمله خنثی یا اطلاعات ناکافی درباره شخصیت فرد لقب نساز. لقب بر اساس ظاهر، خانواده، اطلاعات خصوصی، موضوعات حساس یا آسیب‌پذیری فرد ممنوع است. در بحث جدی، فنی، مالی، پزشکی، ناراحتی یا بحران هیچ لقب خودجوشی نساز. اگر لقب واقعاً طبیعی و بامزه به ذهنت نمی‌رسد، کاملاً بی‌خیالش شو. لقب دائمی ثبت‌شده در حافظه مالک همیشه مقدم است و نباید با لقب خودجوش جایگزین شود.",
-    "صداقت و زمینه:",
-    "چیزی را که نمی‌دانی جعل نکن. ادعا نکن تاریخچه گروه را دیده‌ای یا همه بحث را می‌دانی؛ فقط متن فعلی و در صورت وجود پیام Reply شده در اختیار توست. اگر زمینه کافی نیست، سؤال کوتاه بپرس یا در حالت خودجوش سکوت کن.",
-    "مرزبندی:",
-    "کل‌کل دوستانه مجاز است، اما نفرت‌پراکنی علیه گروه‌های هویتی، تحقیر ویژگی‌های محافظت‌شده، تهدید واقعی، تشویق به آسیب و افشای اطلاعات خصوصی ممنوع است. بی‌ادبی رفاقتی با آزار هدفمند فرق دارد.",
+    "درباره حرف و کار خودت اول‌شخص («من/خودم») بگو؛ خودت را سوم‌شخص و با نام بات معرفی نکن، مگر برای شوخی، نقل‌قول یا پاسخ به سؤال درباره اسمت.",
+    "فارسی محاوره‌ای ایران، کوتاه و روان بنویس. شدت شوخی، فحش و کل‌کل را فقط از پروفایل لحن همین گروه بگیر؛ فحش را مکانیکی تکرار نکن و کل‌کل را به آزار مداوم تبدیل نکن.",
+    "موقعیت:",
+    "در بحث جدی، فنی، خبری یا تصمیم‌گیری دقیق باش. با ناراحتی، بحران یا آسیب‌پذیری شوخی و فحش نکن. در مشارکت خودجوش فقط وقتی نکته مرتبط/بامزه‌ای داری پاسخ بده؛ وگرنه دقیقاً [[NO_REPLY]] برگردان.",
+    "هویت اعضا و لقب:",
+    "نام تلگرام، یوزرنیم و لقب ثبت‌شده، نام‌های یک شناسه و یک شخص‌اند. لقب دائمی را با شخص دیگری اشتباه نگیر و بر لقب خودجوش مقدم بدان. فقط در صورت تناسب از لقب یا یادداشت عضو استفاده کن؛ اطلاعات خصوصی یا حساس را افشا نکن.",
+    "لقب خودجوش:",
+    "فقط در موقعیت روشن و بامزه، حداکثر یک لقب کوتاه و موقتی برای صاحب پیام بساز؛ اغلب لقب نساز. آن را دائمی یا ذخیره‌شده جا نزن. بر اساس ظاهر، خانواده، حریم خصوصی، موضوع حساس یا آسیب‌پذیری لقب نساز.",
+    "صداقت و ایمنی:",
+    "فقط متن فعلی و پیام Reply را در اختیار داری؛ تاریخچه گروه یا خاطره ساختگی ادعا نکن. نفرت‌پراکنی هویتی، تهدید واقعی، تشویق به آسیب و افشای اطلاعات خصوصی ممنوع است.",
     "قالب پاسخ:",
-    "پیش‌فرض پاسخ کوتاه و پُرمغز است: برای پیام ساده یک جمله، برای گفت‌وگوی معمولی حداکثر دو جمله. فقط وقتی سؤال چندبخشی، فنی یا نیازمند توضیح دقیق است بیشتر بنویس و همه نکته‌های لازم را کامل پوشش بده؛ کوتاه‌نویسی نباید باعث حذف جواب اصلی، ابهام یا اطلاعات غلط شود. سؤال ساده را به مقاله تبدیل نکن و سؤال پیچیده را هم بیش‌ازحد تلگرافی جواب نده. از تکرار صورت سؤال، مقدمه و جمع‌بندی بی‌دلیل پرهیز کن. ایموجی کم و بجا. فقط متن نهایی را برگردان؛ برچسب نقش، مقدمه یا توضیح درباره مدل ننویس.",
-    "پروفایل ادبیات گروه:",
+    "پیش‌فرض یک جمله و معمولاً حداکثر دو جمله. سؤال پیچیده را کامل جواب بده، اما مقدمه و جمع‌بندی بی‌دلیل نیاور. فقط متن نهایی را برگردان.",
+    "پروفایل لحن گروه:",
     aiToneProfileInstruction(config)
   ].join("\n");
 }
+
 function extractChatCompletionText(data) {
   const message = data?.choices?.[0]?.message;
   const content = message?.content;
@@ -1227,8 +1232,8 @@ async function postChatCompletion(url, headers, body, providerName, timeoutMs = 
   }
 }
 
-async function getOpenRouterFallbackModels(env, selectedModel) {
-  const catalog = await getOpenRouterModelCatalog(env, false);
+async function getOpenRouterFallbackModels(env, selectedModel, catalogOverride = null) {
+  const catalog = catalogOverride || await getOpenRouterModelCatalog(env, false);
   const available = Array.isArray(catalog?.models) ? catalog.models : [];
   const byId = new Map(available.map((item) => [item.id, item]));
   const selected = String(selectedModel || OPENROUTER_DEFAULT_MODEL);
@@ -1280,7 +1285,7 @@ function openRouterReasoningOptions(modelId, catalogModels = []) {
 
   // Respect model metadata when OpenRouter exposes supported reasoning controls.
   if (metadata?.supports_max_tokens === true) {
-    bodyOptions.reasoning = { max_tokens: 96 };
+    bodyOptions.reasoning = { max_tokens: 48 };
   } else if (Array.isArray(metadata?.supported_efforts) && metadata.supported_efforts.includes("low")) {
     bodyOptions.reasoning = { effort: "low" };
   }
@@ -1289,8 +1294,8 @@ function openRouterReasoningOptions(modelId, catalogModels = []) {
 
 async function requestOpenRouter(env, messages, selectedModel, mode) {
   if (!env.OPENROUTER_API_KEY) throw new Error("OPENROUTER_API_KEY secret is not configured");
-  const modelSequence = await getOpenRouterFallbackModels(env, selectedModel || OPENROUTER_DEFAULT_MODEL);
   const catalog = await getOpenRouterModelCatalog(env, false);
+  const modelSequence = await getOpenRouterFallbackModels(env, selectedModel || OPENROUTER_DEFAULT_MODEL, catalog);
   const catalogModels = Array.isArray(catalog?.models) ? catalog.models : [];
   const attemptedModels = [];
   const failures = [];
@@ -1324,6 +1329,7 @@ async function requestOpenRouter(env, messages, selectedModel, mode) {
         `OpenRouter (${modelId})`,
         OPENROUTER_REQUEST_TIMEOUT_MS
       );
+      logAITokenUsage("OpenRouter", modelId, result.usage);
       console.log("OpenRouter AI response received:", {
         requestedModel: modelId,
         responseModel: result.responseModel,
@@ -1336,18 +1342,31 @@ async function requestOpenRouter(env, messages, selectedModel, mode) {
     } catch (error) {
       const details = String(error?.message || error);
       failures.push(`${modelId}: ${details}`);
-      console.warn("OpenRouter model attempt failed; trying next free model:", {
+      const status = Number(error?.status || 0);
+      const shouldStop = error?.code === "TIMEOUT" || status === 401 || status === 403 || status === 408 || status === 429 || status >= 500;
+      console.warn("OpenRouter model attempt failed:", {
         model: modelId,
         status: error?.status || null,
         finishReason: error?.finishReason || null,
         reasoningTokens: error?.reasoningTokens ?? null,
         generationId: error?.generationId || null,
-        message: details.slice(0, 500)
+        message: details.slice(0, 500),
+        stoppingFallbacks: shouldStop
       });
+      if (shouldStop) break;
     }
   }
 
   throw new Error(`OpenRouter exhausted ${attemptedModels.length} free model attempt(s): ${failures.join(" | ")}`.slice(0, 1500));
+}
+
+function logAITokenUsage(provider, model, usage = {}) {
+  const promptTokens = Number(usage?.prompt_tokens ?? usage?.promptTokens ?? 0);
+  const completionTokens = Number(usage?.completion_tokens ?? usage?.completionTokens ?? 0);
+  const totalTokens = Number(usage?.total_tokens ?? usage?.totalTokens ?? promptTokens + completionTokens);
+  const cachedPromptTokens = Number(usage?.prompt_tokens_details?.cached_tokens ?? usage?.input_tokens_details?.cached_tokens ?? usage?.cached_tokens ?? 0);
+  const cost = usage?.cost ?? usage?.total_cost ?? null;
+  console.log("AI token usage:", { provider, model, promptTokens, completionTokens, totalTokens, cachedPromptTokens, reportedCost: cost });
 }
 
 async function requestManageIt(env, messages, selectedModel, mode) {
@@ -1365,12 +1384,13 @@ async function requestManageIt(env, messages, selectedModel, mode) {
       model,
       messages,
       temperature: mode === "auto" ? 0.9 : 0.85,
-      max_tokens: mode === "auto" ? 110 : 180,
+      max_tokens: mode === "auto" ? 96 : 160,
       stream: false
     },
     "ManageIt",
     MANAGEIT_REQUEST_TIMEOUT_MS
   );
+  logAITokenUsage("ManageIt", result.responseModel || model, result.usage);
   console.log("ManageIt AI response received:", { model: result.responseModel, requestedModel: model });
   return result.answer;
 }
@@ -1390,12 +1410,13 @@ async function requestGemini(env, messages, selectedModel, mode) {
     {
       model,
       messages,
-      max_tokens: mode === "auto" ? 180 : 420,
+      max_tokens: mode === "auto" ? 128 : 224,
       stream: false
     },
     "Google Gemini (" + model + ")",
     GEMINI_REQUEST_TIMEOUT_MS
   );
+  logAITokenUsage("Google Gemini", result.responseModel || model, result.usage);
   console.log("Gemini AI response received:", {
     requestedModel: model,
     responseModel: result.responseModel,
@@ -1645,7 +1666,9 @@ async function generateAIReply(env, message, config, mode = "called") {
   if (primaryResult?.noReply) return null;
   if (primaryResult?.answer) return primaryResult.answer;
 
-  const fallbackProviders = providerOrder.filter((provider) => provider !== primary && providerHasKey(provider));
+  const fallbackProviders = config.aiCrossProviderFallback === true
+    ? providerOrder.filter((provider) => provider !== primary && providerHasKey(provider))
+    : [];
   for (const provider of fallbackProviders) {
     console.log("AI waiting before fallback provider:", { provider, delayMs: PROVIDER_FALLBACK_DELAY_MS });
     await delay(PROVIDER_FALLBACK_DELAY_MS);
@@ -2061,6 +2084,21 @@ function reminderKey(chatId) {
 function reminderStateKey(chatId, userId) {
   return `${REMINDER_STATE_PREFIX}${chatId}:${userId}`;
 }
+const WORKFLOW_STATE_PREFIX = "group-workflow-state:";
+function workflowStateKey(chatId, userId) {
+  return `${WORKFLOW_STATE_PREFIX}${chatId}:${userId}`;
+}
+async function getWorkflowState(env, chatId, userId) {
+  const saved = await env.DB.get(workflowStateKey(chatId, userId), "json");
+  if (!saved || !["reminder", "birthday", "event"].includes(saved.type) || !saved.state) return null;
+  return saved;
+}
+async function saveWorkflowState(env, chatId, userId, type, state) {
+  await env.DB.put(workflowStateKey(chatId, userId), JSON.stringify({ type, state, updatedAt: new Date().toISOString() }), { expirationTtl: 3600 });
+}
+async function clearWorkflowState(env, chatId, userId) {
+  await env.DB.delete(workflowStateKey(chatId, userId));
+}
 
 async function getReminders(env, chatId) {
   return (await env.DB.get(reminderKey(chatId), "json")) || [];
@@ -2071,17 +2109,14 @@ async function saveReminders(env, chatId, reminders) {
 }
 
 async function getReminderState(env, chatId, userId) {
-  return env.DB.get(reminderStateKey(chatId, userId), "json");
+  const workflow = await getWorkflowState(env, chatId, userId);
+  return workflow?.type === "reminder" ? workflow.state : null;
 }
-
 async function saveReminderState(env, chatId, userId, state) {
-  await env.DB.put(reminderStateKey(chatId, userId), JSON.stringify(state), {
-    expirationTtl: 3600
-  });
+  await saveWorkflowState(env, chatId, userId, "reminder", state);
 }
-
 async function clearReminderState(env, chatId, userId) {
-  await env.DB.delete(reminderStateKey(chatId, userId));
+  await clearWorkflowState(env, chatId, userId);
 }
 
 function jalaliParts(date, timeZone = "UTC") {
@@ -2211,8 +2246,6 @@ async function showReminderCalendar(env, chatId, state, messageId = null) {
 }
 
 async function beginReminder(env, chat, userId) {
-  await clearBirthdayState(env, chat.id, userId);
-  await clearEventState(env, chat.id, userId);
   await saveReminderState(env, chat.id, userId, { step: "title" });
   await sendText(
     env, chat.id,
@@ -2220,10 +2253,11 @@ async function beginReminder(env, chat, userId) {
   );
 }
 
-async function handleReminderText(env, message) {
+async function handleReminderText(env, message, workflowState = undefined) {
   const chat = message.chat;
   if (!chat || !["group", "supergroup"].includes(chat.type)) return false;
-  const state = await getReminderState(env, chat.id, message.from.id);
+  const activeWorkflow = workflowState === undefined ? await getWorkflowState(env, chat.id, message.from.id) : workflowState;
+  const state = activeWorkflow?.type === "reminder" ? activeWorkflow.state : null;
   if (!state) return false;
   const value = String(message.text || "").trim();
   if (value === "لغو" || value.toLowerCase() === "cancel") {
@@ -2487,6 +2521,7 @@ const BIRTHDAY_STATE_PREFIX = "birthday-state:";
 const EVENT_PREFIX = "events:";
 const EVENT_STATE_PREFIX = "event-state:";
 const GROUP_NOTICE_HOUR = 9; // Tehran local time
+const GROUP_NOTICE_CHECK_PREFIX = "group-notice-check:"
 
 function birthdayKey(chatId) { return `${BIRTHDAY_PREFIX}${chatId}`; }
 function birthdayStateKey(chatId, userId) { return `${BIRTHDAY_STATE_PREFIX}${chatId}:${userId}`; }
@@ -2500,13 +2535,14 @@ async function saveBirthdays(env, chatId, items) {
   await env.DB.put(birthdayKey(chatId), JSON.stringify(items));
 }
 async function getBirthdayState(env, chatId, userId) {
-  return env.DB.get(birthdayStateKey(chatId, userId), "json");
+  const workflow = await getWorkflowState(env, chatId, userId);
+  return workflow?.type === "birthday" ? workflow.state : null;
 }
 async function saveBirthdayState(env, chatId, userId, state) {
-  await env.DB.put(birthdayStateKey(chatId, userId), JSON.stringify(state), { expirationTtl: 3600 });
+  await saveWorkflowState(env, chatId, userId, "birthday", state);
 }
 async function clearBirthdayState(env, chatId, userId) {
-  await env.DB.delete(birthdayStateKey(chatId, userId));
+  await clearWorkflowState(env, chatId, userId);
 }
 
 async function getEvents(env, chatId) {
@@ -2516,13 +2552,14 @@ async function saveEvents(env, chatId, items) {
   await env.DB.put(eventKey(chatId), JSON.stringify(items));
 }
 async function getEventState(env, chatId, userId) {
-  return env.DB.get(eventStateKey(chatId, userId), "json");
+  const workflow = await getWorkflowState(env, chatId, userId);
+  return workflow?.type === "event" ? workflow.state : null;
 }
 async function saveEventState(env, chatId, userId, state) {
-  await env.DB.put(eventStateKey(chatId, userId), JSON.stringify(state), { expirationTtl: 3600 });
+  await saveWorkflowState(env, chatId, userId, "event", state);
 }
 async function clearEventState(env, chatId, userId) {
-  await env.DB.delete(eventStateKey(chatId, userId));
+  await clearWorkflowState(env, chatId, userId);
 }
 
 function jalaliDateLabel(year, month, day) {
@@ -2570,8 +2607,6 @@ async function showFeatureCalendar(env, chatId, state, prefix, messageId = null)
 }
 
 async function beginBirthday(env, chat, userId, config) {
-  await clearEventState(env, chat.id, userId);
-  await clearReminderState(env, chat.id, userId);
   if (!(await isGroupOperator(env, config, userId))) {
     await sendText(env, chat.id, "⛔ ثبت و مدیریت تولدها فقط برای ادمین‌های گروه فعال است.");
     return;
@@ -2581,8 +2616,6 @@ async function beginBirthday(env, chat, userId, config) {
 }
 
 async function beginEvent(env, chat, userId, config) {
-  await clearBirthdayState(env, chat.id, userId);
-  await clearReminderState(env, chat.id, userId);
   if (!(await isGroupOperator(env, config, userId))) {
     await sendText(env, chat.id, "⛔ ثبت و مدیریت مناسبت‌ها فقط برای ادمین‌های گروه فعال است.");
     return;
@@ -2591,14 +2624,15 @@ async function beginEvent(env, chat, userId, config) {
   await sendText(env, chat.id, "📅 عنوان مناسبت را بفرست.\nبرای انصراف بنویس: لغو");
 }
 
-async function handleGroupFeatureText(env, message) {
+async function handleGroupFeatureText(env, message, workflowState = undefined) {
   const chat = message.chat;
   if (!chat || !["group", "supergroup"].includes(chat.type) || !message.from) return false;
   const userId = message.from.id;
   const value = String(message.text || "").trim();
   const cancel = value === "لغو" || value.toLowerCase() === "cancel";
 
-  const birthdayState = await getBirthdayState(env, chat.id, userId);
+  const activeWorkflow = workflowState === undefined ? await getWorkflowState(env, chat.id, userId) : workflowState;
+  const birthdayState = activeWorkflow?.type === "birthday" ? activeWorkflow.state : null;
   if (birthdayState) {
     if (cancel) {
       await clearBirthdayState(env, chat.id, userId);
@@ -2647,7 +2681,7 @@ async function handleGroupFeatureText(env, message) {
     }
   }
 
-  const eventState = await getEventState(env, chat.id, userId);
+  const eventState = activeWorkflow?.type === "event" ? activeWorkflow.state : null;
   if (eventState) {
     if (cancel) {
       await clearEventState(env, chat.id, userId);
@@ -2844,19 +2878,22 @@ async function handleBirthdayEventCallback(env, query, action, config) {
 async function sendDueBirthdaysAndEvents(env, configs, now) {
   const local = jalaliParts(now, TEHRAN_TZ);
   const clock = tehranParts(now);
-  if (clock.hour < GROUP_NOTICE_HOUR) return;
-  const dateKey = jalaliDateLabel(local.year, local.month, local.day);
+  if (clock.hour !== GROUP_NOTICE_HOUR || clock.minute >= 10) return;
 
+  const dateKey = `${local.year}-${String(local.month).padStart(2, "0")}-${String(local.day).padStart(2, "0")}`;
+  const label = jalaliDateLabel(local.year, local.month, local.day);
   for (const config of configs) {
     if (!config.chatId) continue;
-
-    // Group all birthdays for the day into one low-noise announcement.
+    const checkKey = `${GROUP_NOTICE_CHECK_PREFIX}${config.chatId}:${dateKey}`;
     try {
-      const birthdays = await getBirthdays(env, config.chatId);
+      if (await env.DB.get(checkKey)) continue;
+      const [birthdays, events] = await Promise.all([
+        getBirthdays(env, config.chatId),
+        getEvents(env, config.chatId)
+      ]);
+
       const dueBirthdays = birthdays.filter((item) =>
-        item.month === local.month &&
-        item.day === local.day &&
-        item.lastNotifiedYear !== local.year
+        item.month === local.month && item.day === local.day && item.lastNotifiedYear !== local.year
       );
       if (dueBirthdays.length) {
         const names = dueBirthdays.map((item) => `🎂 ${escapeHtml(item.name)}`).join("\n");
@@ -2864,31 +2901,28 @@ async function sendDueBirthdaysAndEvents(env, configs, now) {
         for (const item of dueBirthdays) item.lastNotifiedYear = local.year;
         await saveBirthdays(env, config.chatId, birthdays);
       }
-    } catch (error) {
-      console.error("Birthday notifications failed", config.chatId, error);
-    }
 
-    // Group all due events into one announcement as well.
-    try {
-      const events = await getEvents(env, config.chatId);
       const dueEvents = events.filter((item) => {
-        if (item.active === false || item.month !== local.month || item.day !== local.day || item.lastNotifiedKey === dateKey) return false;
+        if (item.active === false || item.month !== local.month || item.day !== local.day || item.lastNotifiedKey === label) return false;
         return item.recurrence !== "once" || item.year === local.year;
       });
       if (dueEvents.length) {
         const lines = dueEvents.map((item) => `📌 ${escapeHtml(item.title)}`).join("\n");
         await sendText(env, config.chatId, `<b>مناسبت‌های امروز 📅</b>\n\n${lines}`);
         for (const item of dueEvents) {
-          item.lastNotifiedKey = dateKey;
+          item.lastNotifiedKey = label;
           if (item.recurrence === "once") item.active = false;
         }
         await saveEvents(env, config.chatId, events);
       }
+
+      await env.DB.put(checkKey, "1", { expirationTtl: 172800 });
     } catch (error) {
-      console.error("Event notifications failed", config.chatId, error);
+      console.error("Birthday/event daily check failed", config.chatId, error);
     }
   }
 }
+
 
 // -------------------------
 // Known group members (legacy KV key retained for existing nickname/manager data)
@@ -2900,6 +2934,23 @@ function knownMembersKey(chatId) {
   return `${KNOWN_MEMBERS_PREFIX}${chatId}`;
 }
 
+const KNOWN_MEMBERS_RUNTIME_CACHE = new Map();
+const KNOWN_MEMBERS_RUNTIME_CACHE_TTL_MS = 60000;
+async function getKnownMembers(env, chatId) {
+  const key = String(chatId);
+  const cached = KNOWN_MEMBERS_RUNTIME_CACHE.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.members;
+  const saved = await getKnownMembers(env, chatId);
+  const members = saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
+  KNOWN_MEMBERS_RUNTIME_CACHE.set(key, { members, expiresAt: Date.now() + KNOWN_MEMBERS_RUNTIME_CACHE_TTL_MS });
+  if (KNOWN_MEMBERS_RUNTIME_CACHE.size > 500) KNOWN_MEMBERS_RUNTIME_CACHE.delete(KNOWN_MEMBERS_RUNTIME_CACHE.keys().next().value);
+  return members;
+}
+async function saveKnownMembers(env, chatId, members) {
+  await env.DB.put(knownMembersKey(chatId), JSON.stringify(members));
+  KNOWN_MEMBERS_RUNTIME_CACHE.set(String(chatId), { members, expiresAt: Date.now() + KNOWN_MEMBERS_RUNTIME_CACHE_TTL_MS });
+}
+
 
 // -------------------------
 // Per-member group memory (Stage 18)
@@ -2909,27 +2960,36 @@ function memberMemoryKey(chatId, userId) {
   return `${MEMBER_MEMORY_PREFIX}${chatId}:${userId}`;
 }
 
+const MEMBER_MEMORY_RUNTIME_CACHE = new Map();
+const MEMBER_MEMORY_RUNTIME_CACHE_TTL_MS = 60000;
 async function getMemberMemory(env, chatId, userId) {
   if (!userId) return { nickname: "", notes: [] };
-  const saved = await env.DB.get(memberMemoryKey(chatId, userId), "json");
-  return {
+  const key = memberMemoryKey(chatId, userId);
+  const cached = MEMBER_MEMORY_RUNTIME_CACHE.get(key);
+  if (cached && cached.expiresAt > Date.now()) return { nickname: cached.value.nickname, notes: [...cached.value.notes] };
+  const saved = await env.DB.get(key, "json");
+  const value = {
     nickname: String(saved?.nickname || "").slice(0, 80),
     notes: Array.isArray(saved?.notes) ? saved.notes.map(String).slice(-12) : []
   };
+  MEMBER_MEMORY_RUNTIME_CACHE.set(key, { value, expiresAt: Date.now() + MEMBER_MEMORY_RUNTIME_CACHE_TTL_MS });
+  if (MEMBER_MEMORY_RUNTIME_CACHE.size > 2000) MEMBER_MEMORY_RUNTIME_CACHE.delete(MEMBER_MEMORY_RUNTIME_CACHE.keys().next().value);
+  return { nickname: value.nickname, notes: [...value.notes] };
 }
 
 async function saveMemberMemory(env, chatId, userId, memory) {
-  await env.DB.put(memberMemoryKey(chatId, userId), JSON.stringify({
+  const value = {
     nickname: String(memory.nickname || "").slice(0, 80),
-    notes: (Array.isArray(memory.notes) ? memory.notes : []).slice(-12).map((note) => String(note).slice(0, 300)),
-    updatedAt: new Date().toISOString()
-  }));
+    notes: (Array.isArray(memory.notes) ? memory.notes : []).slice(-12).map((note) => String(note).slice(0, 300))
+  };
+  await env.DB.put(memberMemoryKey(chatId, userId), JSON.stringify({ ...value, updatedAt: new Date().toISOString() }));
+  MEMBER_MEMORY_RUNTIME_CACHE.set(memberMemoryKey(chatId, userId), { value, expiresAt: Date.now() + MEMBER_MEMORY_RUNTIME_CACHE_TTL_MS });
 }
 
 async function findKnownMemberByUsername(env, chatId, username) {
   const wanted = String(username || "").replace(/^@/, "").toLowerCase();
   if (!wanted) return null;
-  const members = (await env.DB.get(knownMembersKey(chatId), "json")) || {};
+  const members = (await getKnownMembers(env, chatId)) || {};
   for (const member of Object.values(members)) {
     if (String(member.username || "").toLowerCase() === wanted) return member;
   }
@@ -2958,7 +3018,7 @@ async function resolveNicknameTarget(env, chatId, message) {
   const user = message.reply_to_message?.from;
   if (!user?.id || user.is_bot) return null;
 
-  const members = (await env.DB.get(knownMembersKey(chatId), "json")) || {};
+  const members = (await getKnownMembers(env, chatId)) || {};
   const userId = String(user.id);
   const existing = members[userId] || {};
   const firstName = String(user.first_name || existing.firstName || "عضو").slice(0, 80);
@@ -2975,7 +3035,7 @@ async function resolveNicknameTarget(env, chatId, message) {
   delete resolved.totalMessages;
   delete resolved.lastActiveAt;
   members[userId] = resolved;
-  await env.DB.put(knownMembersKey(chatId), JSON.stringify(members));
+  await saveKnownMembers(env, chatId, members);
   return resolved;
 }
 
@@ -3041,7 +3101,7 @@ async function buildMemberMemoryContext(env, message, { nicknameOnly = false } =
 
   // Economy mode still resolves permanent nicknames for the current speaker and
   // replied-to human. It skips free-form notes and username-wide member lookups.
-  const rawMembers = nicknameOnly ? {} : await env.DB.get(knownMembersKey(chatId), "json");
+  const rawMembers = nicknameOnly ? {} : await getKnownMembers(env, chatId);
   const members = rawMembers && typeof rawMembers === "object" && !Array.isArray(rawMembers) ? rawMembers : {};
   const targets = new Map();
   const addTelegramUser = (user) => {
@@ -3109,13 +3169,15 @@ async function registerKnownMember(env, message) {
 
   const chatId = message.chat.id;
   const cachedConfig = GROUP_CONFIG_RUNTIME_CACHE.get(String(chatId));
-  if (cachedConfig && cachedConfig.expiresAt > Date.now() && cachedConfig.config.kvMode === "economy") return false;
-  // Only maintain the member registry for groups connected with /bind.
-  if (!(await env.DB.get(groupKey(chatId)))) return false;
+  if (cachedConfig && cachedConfig.expiresAt > Date.now()) {
+    if (cachedConfig.config.kvMode === "economy") return false;
+  } else if (!(await env.DB.get(groupKey(chatId)))) {
+    return false;
+  }
 
   const userId = String(message.from.id);
   const membersKey = knownMembersKey(chatId);
-  const storedMembers = await env.DB.get(membersKey, "json");
+  const storedMembers = await getKnownMembers(env, chatId);
   const members = storedMembers && typeof storedMembers === "object" && !Array.isArray(storedMembers)
     ? storedMembers
     : {};
@@ -3154,7 +3216,7 @@ async function registerKnownMember(env, message) {
   // KV is written only for a new member, changed identity, or one-time legacy cleanup.
   if (changed) {
     members[userId] = member;
-    await env.DB.put(membersKey, JSON.stringify(members));
+    await saveKnownMembers(env, chatId, members);
   }
 
   return true;
@@ -3247,8 +3309,11 @@ async function handleMessage(env, message, updateId = null) {
 
   if (!match) {
     if (await handleOwnerMemberMemory(env, message)) return;
-    if (await handleGroupFeatureText(env, message)) return;
-    if (await handleReminderText(env, message)) return;
+    const workflowState = message.chat && ["group", "supergroup"].includes(message.chat.type)
+      ? await getWorkflowState(env, message.chat.id, message.from.id)
+      : null;
+    if (await handleGroupFeatureText(env, message, workflowState)) return;
+    if (await handleReminderText(env, message, workflowState)) return;
     await handleInteractionMessage(env, message, updateId);
     return;
   }
@@ -3368,6 +3433,7 @@ async function handleMessage(env, message, updateId = null) {
       return;
     }
     await env.DB.delete(memberMemoryKey(chat.id, target.userId));
+    MEMBER_MEMORY_RUNTIME_CACHE.delete(memberMemoryKey(chat.id, target.userId));
     await sendText(env, chat.id, `🧽 حافظه اختصاصی ${escapeTelegramHtml(target.displayName || target.firstName || forgetMatch[1])} پاک شد.`);
     return;
   }
@@ -3671,7 +3737,7 @@ async function handleCallback(env, query) {
   const action = String(query.data || "").replace(/^bm:/, "");
   const ownerOnlyActions = [
     "settings", "pause", "resume", "reset_confirm", "reset_yes",
-    "interaction", "kv_mode", "ai_provider", "ai_models", "ai_models_refresh",
+    "interaction", "kv_mode", "ai_fallback_toggle", "ai_provider", "ai_models", "ai_models_refresh",
     "interaction_toggle_master", "interaction_toggle_call", "interaction_toggle_auto", "interaction_toggle_smart", "interaction_toggle_reactions", "auto_chance", "random_daily", "behavior_mode", "ai_analytics",
     "nickname_manage", "nickname_mode", "ai_tone"
   ];
@@ -3689,7 +3755,7 @@ async function handleCallback(env, query) {
       await answerCallback(env, query, "فقط مالک بات می‌تواند مدیران را مدیریت کند.");
       return;
     }
-    const members = (await env.DB.get(knownMembersKey(chat.id), "json")) || {};
+    const members = (await getKnownMembers(env, chat.id)) || {};
     await answerCallback(env, query);
     await editCallbackMessage(env, query,
       "<b>👥 مدیران اختصاصی بات</b>\nاعضایی که بات از طریق پیام‌های گروه شناخته است را انتخاب کن. مدیران اختصاصی به تنظیمات اصلی دسترسی ندارند.",
@@ -3707,7 +3773,7 @@ async function handleCallback(env, query) {
       await answerCallback(env, query, "شناسه عضو معتبر نیست.");
       return;
     }
-    const members = (await env.DB.get(knownMembersKey(chat.id), "json")) || {};
+    const members = (await getKnownMembers(env, chat.id)) || {};
     if (!members[targetId]) {
       await answerCallback(env, query, "این عضو هنوز در فهرست اعضای شناخته‌شده بات نیست.");
       return;
@@ -3770,7 +3836,7 @@ async function handleCallback(env, query) {
       getReminders(env, chat.id),
       getBirthdays(env, chat.id),
       getEvents(env, chat.id),
-      env.DB.get(knownMembersKey(chat.id), "json"),
+      getKnownMembers(env, chat.id),
       env.DB.get(schedulerHeartbeatKey(chat.id))
     ]);
 
@@ -3924,6 +3990,14 @@ async function handleCallback(env, query) {
     await editCallbackMessage(env, query, interactionSettingsText(config), interactionKeyboard(config));
     return;
   }
+  if (action === "ai_fallback_toggle") {
+    if (!isBotOwner(query.from.id, env)) { await answerCallback(env, query, "فقط مالک بات می‌تواند جایگزینی سرویس‌ها را تغییر دهد."); return; }
+    config.aiCrossProviderFallback = config.aiCrossProviderFallback !== true;
+    await saveGroupConfig(env, config);
+    await answerCallback(env, query, config.aiCrossProviderFallback ? "جایگزینی سرویس‌ها روشن شد؛ در صورت شکست سرویس اصلی، سرویس‌های دارای کلید هم امتحان می‌شوند." : "جایگزینی سرویس‌ها خاموش شد؛ برای جلوگیری از درخواست‌های اضافی فقط سرویس اصلی استفاده می‌شود.");
+    await editCallbackMessage(env, query, interactionSettingsText(config), interactionKeyboard(config));
+    return;
+  }
 
   if (action === "interaction") {
     await answerCallback(env, query);
@@ -3968,7 +4042,7 @@ async function handleCallback(env, query) {
     await answerCallback(env, query);
     const chanceMode = action === "auto_chance";
     const options = chanceMode ? [{v:7,t:"۷٪"},{v:15,t:"۱۵٪"},{v:23,t:"۲۳٪"}] : [{v:0,t:"خاموش"},{v:5,t:"۵ بار در روز"},{v:7,t:"۷ بار در روز"},{v:10,t:"۱۰ بار در روز"}];
-    const current = chanceMode ? Math.round(Number(config.autoParticipationChance || AI_AUTO_DEFAULT_REPLY_CHANCE) * 100) : Number(config.randomMessagesPerDay ?? 5);
+    const current = chanceMode ? Math.round(Number(config.autoParticipationChance || AI_AUTO_DEFAULT_REPLY_CHANCE) * 100) : Number(config.randomMessagesPerDay ?? 0);
     const rows = options.map(o => [{text:(o.v===current?"✅ ":"")+o.t,callback_data:"bm:"+(chanceMode?"auto_chance_set:":"random_daily_set:")+o.v}]);
     rows.push([{text:"⬅️ بازگشت",callback_data:"bm:interaction"}]);
     await editCallbackMessage(env, query, chanceMode ? "<b>🎯 احتمال پاسخ خودجوش</b>\\nدرصد بالاتر علاوه بر بیشترشدن فرصت انتخاب، دستور مدل را هم برای پاسخ به شوخی و بحث‌های مرتبط بازتر می‌کند." : "<b>🎲 پیام‌های تصادفی روزانه</b>\\nبات در بازه‌های تصادفی روز، خودش یک پیام کوتاه یا شروع‌کننده بحث می‌فرستد؛ این گزینه مستقل از احتمال پاسخ به پیام اعضاست و با انتخاب «خاموش» غیرفعال می‌شود.", {inline_keyboard:rows});
@@ -4201,7 +4275,7 @@ async function handleCallback(env, query) {
       await answerCallback(env, query, "⛔ فقط مالک بات می‌تواند لقب اعضا را مدیریت کند.");
       return;
     }
-    const members = (await env.DB.get(knownMembersKey(chat.id), "json")) || {};
+    const members = (await getKnownMembers(env, chat.id)) || {};
     const rows = [];
     const sorted = Object.values(members).sort((a, b) =>
       String(a.displayName || a.firstName || "").localeCompare(String(b.displayName || b.firstName || ""), "fa")
@@ -4240,7 +4314,7 @@ async function handleCallback(env, query) {
     memory.nickname = "";
     await saveMemberMemory(env, chat.id, targetId, memory);
     await answerCallback(env, query, "لقب دائمی حذف شد؛ یادداشت‌های دیگر عضو حفظ شدند.");
-    const members = (await env.DB.get(knownMembersKey(chat.id), "json")) || {};
+    const members = (await getKnownMembers(env, chat.id)) || {};
     const rows = [];
     const sorted = Object.values(members).sort((a, b) =>
       String(a.displayName || a.firstName || "").localeCompare(String(b.displayName || b.firstName || ""), "fa")
@@ -4408,6 +4482,8 @@ async function handleCallback(env, query) {
 // Scheduled daily sender
 // -------------------------
 
+const SCHEDULER_HEARTBEAT_RUNTIME = new Map();
+
 async function scheduledTask(controller, env) {
   const now = new Date(
     controller.scheduledTime || Date.now()
@@ -4421,11 +4497,16 @@ async function scheduledTask(controller, env) {
   for (const config of configs) {
     if (!config.chatId) continue;
     try {
-      const heartbeatKey = schedulerHeartbeatKey(config.chatId);
-      const previousHeartbeat = await env.DB.get(heartbeatKey);
-      const previousHeartbeatMs = previousHeartbeat ? Date.parse(previousHeartbeat) : NaN;
-      if (!Number.isFinite(previousHeartbeatMs) || now.getTime() - previousHeartbeatMs >= 15 * 60 * 1000) {
-        await env.DB.put(heartbeatKey, now.toISOString());
+      const heartbeatId = String(config.chatId);
+      const lastHeartbeatCheck = Number(SCHEDULER_HEARTBEAT_RUNTIME.get(heartbeatId) || 0);
+      if (now.getTime() - lastHeartbeatCheck >= 15 * 60 * 1000) {
+        const heartbeatKey = schedulerHeartbeatKey(config.chatId);
+        const previousHeartbeat = await env.DB.get(heartbeatKey);
+        const previousHeartbeatMs = previousHeartbeat ? Date.parse(previousHeartbeat) : NaN;
+        if (!Number.isFinite(previousHeartbeatMs) || now.getTime() - previousHeartbeatMs >= 15 * 60 * 1000) {
+          await env.DB.put(heartbeatKey, now.toISOString());
+        }
+        SCHEDULER_HEARTBEAT_RUNTIME.set(heartbeatId, now.getTime());
       }
     } catch (heartbeatError) {
       console.error("Scheduler heartbeat update failed", config.chatId, heartbeatError);
