@@ -7,8 +7,8 @@
 ## فایل‌ها و لینک‌ها
 
 - مخزن GitHub: https://github.com/Haj3in/bi-marefati-worker
-- فایل کامل Worker برای کپی‌کردن: [bi-marefati-stage35.mjs](https://github.com/Haj3in/bi-marefati-worker/blob/stage35-ai-queue/bi-marefati-stage35.mjs)
-- نسخهٔ خام فایل برای انتخاب و کپی مستقیم: [Raw JavaScript](https://raw.githubusercontent.com/Haj3in/bi-marefati-worker/stage35-ai-queue/bi-marefati-stage35.mjs)
+- فایل کامل Worker برای کپی‌کردن: [bi-marefati-stage35.mjs](https://github.com/Haj3in/bi-marefati-worker/blob/main/bi-marefati-stage35.mjs)
+- نسخهٔ خام فایل برای انتخاب و کپی مستقیم: [Raw JavaScript](https://raw.githubusercontent.com/Haj3in/bi-marefati-worker/main/bi-marefati-stage35.mjs)
 - ساخت ربات تلگرام: https://t.me/BotFather
 - پنل Cloudflare: https://dash.cloudflare.com/
 - مستندات Telegram Bot API: https://core.telegram.org/bots/api
@@ -125,7 +125,7 @@ Token را در GitHub، کد Worker، گروه تلگرام یا پیام عم�
 ۳. یک Worker جدید بساز؛ برای شروع می‌توانی گزینهٔ **Hello World** را انتخاب کنی.  
 ۴. نامی مثل `bi-marefati-yourname` برای Worker انتخاب و Deploy کن.  
 ۵. پس از ساخته‌شدن Worker، وارد صفحهٔ آن شو و گزینهٔ **Edit code** را باز کن.  
-۶. فایل [Stage 34](https://raw.githubusercontent.com/Haj3in/bi-marefati-worker/stage35-ai-queue/bi-marefati-stage35.mjs) را باز کن، همهٔ کد را انتخاب و کپی کن.  
+۶. فایل [Stage 34](https://raw.githubusercontent.com/Haj3in/bi-marefati-worker/main/bi-marefati-stage35.mjs) را باز کن، همهٔ کد را انتخاب و کپی کن.  
 ۷. کد پیش‌فرض داخل Cloudflare را کامل پاک کن، کد Stage 34 را Paste کن و **Deploy** بزن.
 
 در پایان، Cloudflare یک آدرس شبیه این به Worker می‌دهد:
@@ -487,7 +487,7 @@ New groups default to Economy mode. It reduces unnecessary reads and writes but 
 
 1. Create a Telegram bot with BotFather.
 2. Create a Cloudflare Worker.
-3. Copy the [Stage 35 Worker source](https://raw.githubusercontent.com/Haj3in/bi-marefati-worker/stage35-ai-queue/bi-marefati-stage35.mjs) into the Worker and deploy.
+3. Copy the [Stage 35 Worker source](https://raw.githubusercontent.com/Haj3in/bi-marefati-worker/main/bi-marefati-stage35.mjs) into the Worker and deploy.
 4. Create a Cloudflare KV namespace and bind it with the exact variable name **DB**.
 5. Add required settings under **Variables and Secrets**: BOT_TOKEN (Secret), WEBHOOK_SECRET (Secret), BOT_OWNER_ID (numeric Telegram owner ID), and at least one optional AI provider Secret: OPENROUTER_API_KEY, GEMINI_API_KEY, or MANAGEIT_API_KEY.
 6. Add the Cron Trigger expression:
