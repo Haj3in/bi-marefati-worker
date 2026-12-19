@@ -70,7 +70,7 @@ function aiToneProfileText(config) {
     "",
     "هر پروفایل مجموعه‌ای از تنظیمات هماهنگ دارد. انتخاب آن فقط روی پاسخ‌های هوش مصنوعی همین گروه اثر می‌گذارد؛ پیام‌های ثابت و گروه‌های دیگر تغییر نمی‌کنند.",
     "این تنظیم فقط در اختیار مالک بات است."
-  ].join("\\n");
+  ].join("\n");
 }
 
 function aiToneProfileKeyboard(config) {
@@ -92,7 +92,7 @@ function aiToneProfileInstruction(config) {
     profile.instruction,
     "شدت‌های این پروفایل از ۰ تا ۵: فحاشی " + levels.profanity + "، اصطلاحات عامیانه " + levels.slang + "، شوخی جنسی/دوپهلو " + levels.sexual + "، کل‌کل و تیکه " + levels.roast + "، پررویی " + levels.sass + ".",
     "این پروفایل تنظیم اصلی لحن این گروه است؛ از شدت پیش‌فرض عمومی پایین‌تر یا بالاتر نرو مگر اینکه زمینه مکالمه آن را ایجاب کند."
-  ].join("\\n");
+  ].join("\n");
 }
 
 const DEFAULT_GROUP_CONFIG = {
