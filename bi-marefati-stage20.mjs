@@ -2456,11 +2456,11 @@ async function handleNicknameCommand(env, config, message, args) {
   if (replyUser) {
     target = await resolveNicknameTarget(env, message.chat.id, message);
   } else {
-    const parts = nickname.match(/^(\\S+)(?:\\s+([\\s\\S]+))?$/);
+    const parts = nickname.match(/^(\S+)(?:\s+([\s\S]+))?$/);
     const targetToken = parts?.[1] || "";
     nickname = (parts?.[2] || "").trim();
 
-    if (/^\\d{5,15}$/.test(targetToken)) {
+    if (/^\d{5,15}$/.test(targetToken)) {
       try {
         const member = await telegram(env, "getChatMember", {
           chat_id: message.chat.id,
