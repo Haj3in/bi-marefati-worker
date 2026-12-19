@@ -1819,7 +1819,7 @@ async function runScheduledRandomMessage(env, config, now) {
         day,
         minute,
         target,
-        message: syntheticMessage
+        message: compactAIQueueMessage(syntheticMessage)
       });
       console.log("Scheduled conversation starter queued", { chatId, day, minute, dailyTarget: target });
       return;
@@ -2233,6 +2233,39 @@ async function sendAIQueueJob(env, job) {
   }
 }
 
+
+function compactAIQueueUser(user) {
+  if (!user || !Number(user.id)) return undefined;
+  return {
+    id: Number(user.id),
+    is_bot: Boolean(user.is_bot),
+    first_name: String(user.first_name || "").slice(0, 64),
+    last_name: String(user.last_name || "").slice(0, 64),
+    username: String(user.username || "").slice(0, 64)
+  };
+}
+
+function compactAIQueueMessage(message) {
+  const reply = message?.reply_to_message;
+  return {
+    message_id: Number(message?.message_id || 0),
+    text: typeof message?.text === "string" ? message.text.slice(0, 4096) : undefined,
+    caption: typeof message?.caption === "string" ? message.caption.slice(0, 1024) : undefined,
+    chat: {
+      id: message?.chat?.id,
+      type: message?.chat?.type || "supergroup",
+      title: String(message?.chat?.title || "").slice(0, 128)
+    },
+    from: compactAIQueueUser(message?.from),
+    reply_to_message: reply ? {
+      message_id: Number(reply.message_id || 0),
+      text: typeof reply.text === "string" ? reply.text.slice(0, 4096) : undefined,
+      caption: typeof reply.caption === "string" ? reply.caption.slice(0, 1024) : undefined,
+      from: compactAIQueueUser(reply.from)
+    } : undefined
+  };
+}
+
 function interactionQueueJobId(message, updateId) {
   const chatId = String(message?.chat?.id || "unknown");
   const messageId = Number(message?.message_id || 0);
@@ -2257,7 +2290,7 @@ async function enqueueInteractionAI(env, message, updateId, config, mode) {
       chatId: String(message.chat.id),
       updateId: updateId === null || updateId === undefined ? null : Number(updateId),
       mode: mode === "auto" ? "auto" : "called",
-      message
+      message: compactAIQueueMessage(message)
     });
     console.log("AI interaction queued", {
       chatId: message.chat.id,
@@ -2295,16 +2328,21 @@ async function withAIQueueProviderSlot(provider, task) {
   }
   const limit = AI_QUEUE_PROVIDER_LIMITS[key] || 1;
   if (state.active >= limit) {
+    // The released slot is transferred to this waiter; do not increment twice.
     await new Promise(resolve => state.waiters.push(resolve));
+  } else {
+    state.active += 1;
   }
-  state.active += 1;
   try {
     return await task();
   } finally {
-    state.active -= 1;
     const next = state.waiters.shift();
-    if (next) next();
-    else if (state.active === 0) AI_QUEUE_PROVIDER_RUNTIME.delete(key);
+    if (next) {
+      next();
+    } else {
+      state.active -= 1;
+      if (state.active === 0) AI_QUEUE_PROVIDER_RUNTIME.delete(key);
+    }
   }
 }
 
@@ -3997,7 +4035,6 @@ async function handleMessage(env, message, updateId = null) {
 
     return;
   }
-
   // Test
   if (command === "test") {
     if (!config.startAt) {
