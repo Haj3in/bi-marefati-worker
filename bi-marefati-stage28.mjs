@@ -1768,7 +1768,7 @@ function smartParticipationChance(config, message, activityCount, now = Date.now
   if (activityCount >= 8) chance *= 1.25;
   else if (activityCount >= 4) chance *= 1.12;
   else if (activityCount <= 1) chance *= 0.85;
-  if (/(\\?|؟|خخ|هه|😂|🤣|😅|عجب|جدی|واقعاً|به نظرت|نظرت چیه)/u.test(text)) chance *= 1.12;
+  if (text.includes("?") || /(؟|خخ|هه|😂|🤣|😅|عجب|جدی|واقعاً|به نظرت|نظرت چیه)/u.test(text)) chance *= 1.12;
   return Math.max(0, Math.min(0.55, chance));
 }
 function defaultDailyAIAnalytics(day) {
@@ -1808,7 +1808,7 @@ async function maybeReactToMessage(env, message, config) {
   try {
     if (config?.autoReactionsEnabled === false || !Number(message?.message_id)) return false;
     const text = getTelegramMessageText(message);
-    if (text.length < 4 || /^\\s*\\//u.test(text)) return false;
+    if (text.length < 4 || text.trimStart().startsWith("/")) return false;
     const emoji = suggestedReactionForMessage(text);
     if (!emoji) return false;
     if (!chatId) return false;
