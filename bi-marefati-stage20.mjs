@@ -3865,7 +3865,12 @@ async function handleCallback(env, query) {
         : (config.openRouterModel || OPENROUTER_DEFAULT_MODEL);
     await saveGroupConfig(env, config);
     await answerCallback(env, query, `سرویس اصلی روی ${providerLabel(selectedProvider)} تنظیم شد.`);
-    await editCallbackMessage(env, query, interactionSettingsText(config), interactionKeyboard(config));
+    if (selectedProvider === "gemini") {
+      const catalog = await getGeminiModelCatalog(env, false);
+      await editCallbackMessage(env, query, geminiModelPickerText(config, catalog), geminiModelPickerKeyboard(config, catalog, 0));
+    } else {
+      await editCallbackMessage(env, query, interactionSettingsText(config), interactionKeyboard(config));
+    }
     return;
   }
 
