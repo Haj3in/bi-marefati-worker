@@ -1504,7 +1504,7 @@ function renderAiDiagnosticResult(result) {
 }
 
 async function runAiDiagnostics(env, chatId, config) {
-  await sendText(env, chatId, "🧪 <b>تست اتصال هوش مصنوعی شروع شد.</b>\nهر سرویس جداگانه آزمایش می‌شود؛ این تست دو درخواست کوتاه به API می‌فرستد.");
+  await sendText(env, chatId, "🧪 <b>تست اتصال هوش مصنوعی شروع شد.</b>\nهر سرویس جداگانه آزمایش می‌شود؛ این تست برای هر سرویس دارای کلید، یک درخواست کوتاه به API می‌فرستد.");
 
   const results = [];
   for (const test of [runOpenRouterDiagnostic, runManageItDiagnostic, runGeminiDiagnostic]) {
@@ -3795,7 +3795,7 @@ async function handleCallback(env, query) {
       const rows = GEMINI_MODELS.map((item) => [{ text: `${(config.geminiModel || GEMINI_DEFAULT_MODEL) === item.id ? "✅ " : ""}${item.name}`, callback_data: `bm:gem_model:${item.id}` }]);
       rows.push([{ text: "⬅️ بازگشت به ارائه‌دهنده‌ها", callback_data: "bm:ai_provider" }]);
       await answerCallback(env, query);
-      await editCallbackMessage(env, query, "<b>🧠 مدل‌های Google Gemini</b>\\n\\nمدل انتخاب‌شده: <code>" + escapeTelegramHtml(config.geminiModel || GEMINI_DEFAULT_MODEL) + "</code>\\n\\nمدل سبک‌تر برای مصرف اقتصادی و مدل Flash برای توان بیشتر.", { inline_keyboard: rows });
+      await editCallbackMessage(env, query, "<b>🧠 مدل‌های Google Gemini</b>\n\nمدل انتخاب‌شده: <code>" + escapeTelegramHtml(config.geminiModel || GEMINI_DEFAULT_MODEL) + "</code>\n\nمدل سبک‌تر برای مصرف اقتصادی و مدل Flash برای توان بیشتر.", { inline_keyboard: rows });
       return;
     }
     if (config.aiProvider === "manageit") {
@@ -3839,7 +3839,7 @@ async function handleCallback(env, query) {
     await answerCallback(env, query, "مدل Google Gemini انتخاب شد.");
     const rows = GEMINI_MODELS.map((item) => [{ text: `${selected === item.id ? "✅ " : ""}${item.name}`, callback_data: `bm:gem_model:${item.id}` }]);
     rows.push([{ text: "⬅️ بازگشت به ارائه‌دهنده‌ها", callback_data: "bm:ai_provider" }]);
-    await editCallbackMessage(env, query, "<b>🧠 مدل‌های Google Gemini</b>\\n\\nمدل فعال: <code>" + escapeTelegramHtml(selected) + "</code>", { inline_keyboard: rows });
+    await editCallbackMessage(env, query, "<b>🧠 مدل‌های Google Gemini</b>\n\nمدل فعال: <code>" + escapeTelegramHtml(selected) + "</code>", { inline_keyboard: rows });
     return;
   }
 
