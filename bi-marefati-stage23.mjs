@@ -3107,9 +3107,9 @@ async function handleCallback(env, query) {
       : null;
     const schedulerStatus = heartbeatAgeMinutes === null
       ? "🟡 هنوز چرخه‌ای ثبت نشده"
-      : heartbeatAgeMinutes <= 8
+      : heartbeatAgeMinutes <= 20
         ? "🟢 فعال؛ بررسی اخیر ثبت شده"
-        : heartbeatAgeMinutes <= 20
+        : heartbeatAgeMinutes <= 40
           ? "🟠 با تأخیر"
           : "🔴 اجرای اخیر ثبت نشده";
 
@@ -3623,7 +3623,7 @@ async function scheduledTask(controller, env) {
       const heartbeatKey = schedulerHeartbeatKey(config.chatId);
       const previousHeartbeat = await env.DB.get(heartbeatKey);
       const previousHeartbeatMs = previousHeartbeat ? Date.parse(previousHeartbeat) : NaN;
-      if (!Number.isFinite(previousHeartbeatMs) || now.getTime() - previousHeartbeatMs >= 5 * 60 * 1000) {
+      if (!Number.isFinite(previousHeartbeatMs) || now.getTime() - previousHeartbeatMs >= 15 * 60 * 1000) {
         await env.DB.put(heartbeatKey, now.toISOString());
       }
     } catch (heartbeatError) {
@@ -3635,7 +3635,7 @@ async function scheduledTask(controller, env) {
     }
 
     if (
-      currentTime !== config.sendTime ||
+      currentTime < String(config.sendTime || "00:00") ||
       config.lastSentDate === today
     ) {
       continue;
