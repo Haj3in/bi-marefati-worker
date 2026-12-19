@@ -1804,34 +1804,57 @@ function suggestedReactionForMessage(text) {
 }
 
 async function maybeReactToMessage(env, message, config) {
-  if (config.autoReactionsEnabled === false || !Number(message.message_id)) return false;
-  const text = getTelegramMessageText(message);
-  if (text.length < 4 || /^\\s*\\//u.test(text)) return false;
-  const emoji = suggestedReactionForMessage(text);
-  if (!emoji) return false;
-  const chatId = String(message.chat.id);
-  const now = Date.now();
-  if (Number(AI_REACTION_BLOCKED_UNTIL.get(chatId) || 0) > now) return false;
-  if (now - Number(AI_LAST_REACTION_AT.get(chatId) || 0) < 90000) return false;
-  const day = getTehranDayKey();
-  const dailyRuntime = AI_REACTION_DAILY_RUNTIME.get(chatId);
-  const currentCount = dailyRuntime?.day === day ? Number(dailyRuntime.count || 0) : 0;
-  if (currentCount >= AI_REACTION_DAILY_RUNTIME_LIMIT) return false;
-  const behavior = AI_BEHAVIOR_MODES[config.interactionBehaviorMode] || AI_BEHAVIOR_MODES.balanced;
-  if (Math.random() >= Math.min(0.42, 0.18 * behavior.reactionMultiplier)) return false;
-  const available = message.chat?.available_reactions;
-  if (Array.isArray(available) && (!available.length || !available.some((item) => item.type === "emoji" && item.emoji === emoji))) return false;
-  AI_LAST_REACTION_AT.set(chatId, now);
+  const chatId = String(message?.chat?.id || "");
   try {
-    await telegram(env, "setMessageReaction", { chat_id: message.chat.id, message_id: message.message_id, reaction: [{ type: "emoji", emoji }] });
+    if (config?.autoReactionsEnabled === false || !Number(message?.message_id)) return false;
+    const text = getTelegramMessageText(message);
+    if (text.length < 4 || /^\\s*\\//u.test(text)) return false;
+    const emoji = suggestedReactionForMessage(text);
+    if (!emoji) return false;
+    if (!chatId) return false;
+
+    const now = Date.now();
+    if (Number(AI_REACTION_BLOCKED_UNTIL.get(chatId) || 0) > now) return false;
+    if (now - Number(AI_LAST_REACTION_AT.get(chatId) || 0) < 90000) return false;
+
+    const day = getTehranDayKey();
+    const dailyRuntime = AI_REACTION_DAILY_RUNTIME.get(chatId);
+    const currentCount = dailyRuntime?.day === day ? Number(dailyRuntime.count || 0) : 0;
+    if (currentCount >= AI_REACTION_DAILY_RUNTIME_LIMIT) return false;
+
+    const behavior = AI_BEHAVIOR_MODES[config?.interactionBehaviorMode] || AI_BEHAVIOR_MODES.balanced;
+    if (Math.random() >= Math.min(0.42, 0.18 * behavior.reactionMultiplier)) return false;
+
+    const available = message.chat?.available_reactions;
+    if (Array.isArray(available) && (!available.length || !available.some((item) => item.type === "emoji" && item.emoji === emoji))) return false;
+
+    AI_LAST_REACTION_AT.set(chatId, now);
+    await telegram(env, "setMessageReaction", {
+      chat_id: message.chat.id,
+      message_id: message.message_id,
+      reaction: [{ type: "emoji", emoji }]
+    });
+
     AI_REACTION_DAILY_RUNTIME.set(chatId, { day, count: currentCount + 1 });
     AI_LAST_BOT_ACTIVITY.set(chatId, now);
     if (config.kvMode !== "economy") await incrementDailyAIAnalytics(env, chatId, "reactions");
     return true;
   } catch (error) {
-    AI_REACTION_BLOCKED_UNTIL.set(chatId, now + 10 * 60 * 1000);
-    if (config.kvMode !== "economy") { try { await incrementDailyAIAnalytics(env, chatId, "reactionErrors"); } catch (analyticsError) { console.warn("Reaction error analytics save failed:", String(analyticsError?.message || analyticsError)); } }
-    console.warn("Telegram message reaction was not accepted; pausing reactions temporarily:", { chatId, messageId: message.message_id, error: String(error?.message || error).slice(0, 250) });
+    // Reactions are optional UI engagement; they must never break the AI reply path.
+    if (chatId) AI_REACTION_BLOCKED_UNTIL.set(chatId, Date.now() + 10 * 60 * 1000);
+    console.warn("Reaction pipeline failed; continuing without a reaction:", {
+      chatId: chatId || null,
+      messageId: message?.message_id || null,
+      errorName: String(error?.name || "Error"),
+      errorMessage: String(error?.message || error || "Unknown reaction error").slice(0, 500),
+      errorStack: String(error?.stack || "").slice(0, 1600)
+    });
+    if (chatId && config?.kvMode !== "economy") {
+      try { await incrementDailyAIAnalytics(env, chatId, "reactionErrors"); }
+      catch (analyticsError) {
+        console.warn("Reaction error analytics save failed:", String(analyticsError?.message || analyticsError));
+      }
+    }
     return false;
   }
 }
@@ -1999,7 +2022,19 @@ async function handleInteractionMessage(env, message, updateId = null) {
   const wasCalled = identity ? isBotCalled(message, identity) : false;
   if (wasCalled) { if (!callEnabled) return false; return runInteractionAI(env, message, updateId, config, "called"); }
 
-  const reacted = reactionEnabled ? await maybeReactToMessage(env, message, config) : false;
+  let reacted = false;
+  if (reactionEnabled) {
+    try {
+      reacted = await maybeReactToMessage(env, message, config);
+    } catch (reactionError) {
+      // Defensive boundary: a reaction bug must not prevent AI participation.
+      console.error("Reaction handler escaped its safety boundary:", {
+        errorName: String(reactionError?.name || "Error"),
+        errorMessage: String(reactionError?.message || reactionError || "Unknown reaction error"),
+        errorStack: String(reactionError?.stack || "").slice(0, 1600)
+      });
+    }
+  }
   if (reacted) return true;
   if (!autoEnabled || !isEligibleForAutoParticipation(message)) return false;
   const chance = smartParticipationChance(config, message, activityCount);
@@ -4532,7 +4567,11 @@ export default {
         return new Response("OK");
 
       } catch (error) {
-        console.error("Webhook error:", error);
+        console.error("Webhook error:", {
+          errorName: String(error?.name || "Error"),
+          errorMessage: String(error?.message || error || "Unknown webhook error"),
+          errorStack: String(error?.stack || "").slice(0, 2400)
+        });
 
         return new Response(
           "Internal error",
