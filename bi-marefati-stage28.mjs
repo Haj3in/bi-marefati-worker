@@ -1697,6 +1697,100 @@ function smartParticipationChance(config, message, activityCount, now = Date.now
   if (/(\?|؟|خخ|هه|😂|🤣|😅|عجب|جدی|واقعاً|به نظرت|نظرت چیه)/u.test(text)) chance *= 1.12;
   return Math.max(0, Math.min(0.55, chance));
 }
+function defaultDailyAIAnalytics(day) {
+  return { day, autoAttempts: 0, directCalls: 0, replies: 0, noReplies: 0, errors: 0, antiRepeatSuppressions: 0, reactions: 0, reactionErrors: 0, replyHashes: [] };
+}
+
+async function readDailyAIAnalytics(env, chatId, day = getTehranDayKey()) {
+  const key = `${AI_AUTO_DAILY_GROUP_PREFIX}${chatId}:${day}`;
+  const raw = await env.DB.get(key, "json");
+  if (raw && typeof raw === "object" && raw.day === day) return { ...defaultDailyAIAnalytics(day), ...raw };
+  const state = defaultDailyAIAnalytics(day);
+  state.autoAttempts = Number(raw) || 0;
+  return state;
+}
+
+async function incrementDailyAIAnalytics(env, chatId, field) {
+  const day = getTehranDayKey();
+  const state = await readDailyAIAnalytics(env, chatId, day);
+  state[field] = Number(state[field] || 0) + 1;
+  state.updatedAt = new Date().toISOString();
+  await env.DB.put(`${AI_AUTO_DAILY_GROUP_PREFIX}${chatId}:${day}`, JSON.stringify(state), { expirationTtl: 172800 });
+}
+
+function suggestedReactionForMessage(text) {
+  const value = normalizeInteractionText(text);
+  if (!value || isSensitiveOrSeriousMessage(value)) return null;
+  if (/(خخ|هه|😂|🤣|😅|lmao|lol|باحال|ترکیدم|مردم از خنده)/iu.test(value)) return "😂";
+  if (/(تولدت مبارک|مبارک باشه|تبریک|موفق باشی|دمت گرم|عالی بود)/u.test(value)) return /(مبارک|تبریک)/u.test(value) ? "🎉" : "❤️";
+  if (/(مرسی|ممنون|سپاس|دمت گرم|قربونت|دوست دارم|عاشقتم|رفیقمی)/u.test(value)) return "❤️";
+  if (/(جدی|واقعاً|باورم نمیشه|عجب|وای|چی شد|چه خبر)/u.test(value)) return "😮";
+  if (/(درسته|صحیح|موافقم|آفرین|ایده خوب|نکته خوب)/u.test(value)) return "👍";
+  return null;
+}
+
+async function maybeReactToMessage(env, message, config) {
+  if (config.autoReactionsEnabled === false || !Number(message.message_id)) return false;
+  const text = getTelegramMessageText(message);
+  if (text.length < 4 || /^\s*\//u.test(text)) return false;
+  const emoji = suggestedReactionForMessage(text);
+  if (!emoji) return false;
+  const chatId = String(message.chat.id);
+  const now = Date.now();
+  if (Number(AI_REACTION_BLOCKED_UNTIL.get(chatId) || 0) > now) return false;
+  if (now - Number(AI_LAST_REACTION_AT.get(chatId) || 0) < 18000) return false;
+  const behavior = AI_BEHAVIOR_MODES[config.interactionBehaviorMode] || AI_BEHAVIOR_MODES.balanced;
+  if (Math.random() >= Math.min(0.42, 0.18 * behavior.reactionMultiplier)) return false;
+  const available = message.chat?.available_reactions;
+  if (Array.isArray(available) && available.length && !available.some((item) => item.type === "emoji" && item.emoji === emoji)) return false;
+  AI_LAST_REACTION_AT.set(chatId, now);
+  try {
+    await telegram(env, "setMessageReaction", { chat_id: message.chat.id, message_id: message.message_id, reaction: [{ type: "emoji", emoji }] });
+    await incrementDailyAIAnalytics(env, chatId, "reactions");
+    return true;
+  } catch (error) {
+    AI_REACTION_BLOCKED_UNTIL.set(chatId, now + 10 * 60 * 1000);
+    console.warn("Telegram message reaction was not accepted; pausing reactions temporarily:", { chatId, messageId: message.message_id, error: String(error?.message || error).slice(0, 250) });
+    return false;
+  }
+}
+
+async function aiAnalyticsDashboardText(env, config) {
+  const day = getTehranDayKey();
+  const stats = await readDailyAIAnalytics(env, config.chatId, day);
+  const randomState = await env.DB.get(`${AI_RANDOM_DAILY_PREFIX}${config.chatId}:${day}`, "json");
+  const randomSent = Number(randomState?.sent || 0);
+  const randomAttempts = Number(randomState?.attempts || 0);
+  const behavior = AI_BEHAVIOR_MODES[config.interactionBehaviorMode] || AI_BEHAVIOR_MODES.balanced;
+  return [
+    "<b>📈 آمار هوش مصنوعی بی‌معرفتی</b>",
+    `روز آماری تهران: <code>${day}</code>`,
+    `حالت رفتاری: <b>${behavior.label}</b>`,
+    "",
+    `<b>تعامل‌ها</b>`,
+    `تلاش مشارکت خودجوش: ${Number(stats.autoAttempts || 0)}` ,
+    `درخواست مستقیم با منشن/Reply: ${Number(stats.directCalls || 0)}`,
+    `پاسخ‌های ارسال‌شده: ${Number(stats.replies || 0)}`,
+    `سکوت یا پاسخ خالی مدل: ${Number(stats.noReplies || 0)}`,
+    `خطاهای AI/ارسال: ${Number(stats.errors || 0)}`,
+    `پاسخ‌های تکراری حذف‌شده: ${Number(stats.antiRepeatSuppressions || 0)}`,
+    "",
+    `<b>تعامل زنده</b>`,
+    `واکنش‌های ایموجی موفق: ${Number(stats.reactions || 0)}`,
+    `تلاش‌های شروع پیام تصادفی: ${randomAttempts}`,
+    `پیام‌های تصادفی ارسال‌شده: ${randomSent}`,
+    "",
+    `آخرین پاسخ AI: ${stats.lastReplyAt ? dashboardTime(stats.lastReplyAt) : "امروز هنوز پاسخی ثبت نشده"}`,
+    "<i>فقط شمارنده‌ها و اثرانگشت پاسخ‌ها نگهداری می‌شوند؛ متن مکالمات در این داشبورد ذخیره نمی‌شود.</i>"
+  ].join("\n");
+}
+
+function behaviorModeKeyboard(config) {
+  const current = config.interactionBehaviorMode || "balanced";
+  const rows = Object.entries(AI_BEHAVIOR_MODES).map(([id, mode]) => [{ text: `${current === id ? "✅ " : ""}${mode.label}`, callback_data: `bm:behavior_mode_set:${id}` }]);
+  rows.push([{ text: "⬅️ بازگشت به رفتار و تعامل", callback_data: "bm:interaction" }]);
+  return { inline_keyboard: rows };
+}
 function isEligibleForAutoParticipation(message) {
   const text = getTelegramMessageText(message);
   if (!text || text.length < 18 || text.length > AI_MAX_INPUT_CHARS) return false;
