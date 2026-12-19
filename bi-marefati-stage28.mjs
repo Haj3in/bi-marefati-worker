@@ -1800,7 +1800,7 @@ async function aiAnalyticsDashboardText(env, config) {
       `واکنش‌ها: ${Number(stats.reactions || 0)}`,
       "",
       "پیام‌های تصادفی زمان‌بندی‌شده در حالت اقتصادی غیرفعال‌اند."
-    ].join("\\n");
+    ].join("\n");
   }
   const stats = await readDailyAIAnalytics(env, config.chatId, day);
   const randomState = await env.DB.get(`${AI_RANDOM_DAILY_PREFIX}${config.chatId}:${day}`, "json");
@@ -4471,24 +4471,3 @@ export default {
         multiGroup: true,
         inlineMenu: true,
         reminders: true,
-        birthdays: true,
-        groupEvents: true,
-        knownMemberRegistry: true,
-        conversationalInteraction: true,
-        interactionControls: true,
-        aiToneProfiles: true,
-        availableAiToneProfiles: Object.keys(AI_TONE_PROFILES),
-        aiIntegration: Boolean(env.OPENROUTER_API_KEY || env.MANAGEIT_API_KEY || env.GEMINI_API_KEY),
-        defaultAiProvider: "OpenRouter",
-        providerSelection: true,
-        supportedAiProviders: ["OpenRouter", "ManageIt", "Google Gemini"],
-        openRouterPrimaryConfigured: Boolean(env.OPENROUTER_API_KEY),
-        manageItAvailable: Boolean(env.MANAGEIT_API_KEY),
-        geminiAvailable: Boolean(env.GEMINI_API_KEY),
-        defaultOpenRouterModel: OPENROUTER_DEFAULT_MODEL,
-        defaultManageItModel: MANAGEIT_DEFAULT_MODEL,
-        defaultGeminiModel: GEMINI_DEFAULT_MODEL,
-        openRouterModelFallbacks: OPENROUTER_MAX_MODEL_FALLBACKS,
-        providerFallbackDelayMs: PROVIDER_FALLBACK_DELAY_MS,
-        aiModelSelection: true,
-        aiModelCatalog: "OpenRouter and Google Gemini live model APIs with KV cache",
