@@ -896,6 +896,7 @@ function interactionKeyboard(config) {
       [{ text: `🗣 مشارکت خودجوش: ${onOff(config.autoParticipationEnabled === true)}`, callback_data: "bm:interaction_toggle_auto" }],
       [{ text: `🎯 احتمال پاسخ خودجوش: ${Math.round(Number(config.autoParticipationChance || AI_AUTO_DEFAULT_REPLY_CHANCE) * 100)}٪`, callback_data: "bm:auto_chance" }],
       [{ text: `🎲 پیام تصادفی روزانه: ${Number(config.randomMessagesPerDay || 5)} بار`, callback_data: "bm:random_daily" }],
+      [{ text: `🧠 هوشمندی مشارکت: ${onOff(config.smartParticipationEnabled !== false)}`, callback_data: "bm:interaction_toggle_smart" }],
       [{ text: `🔌 ارائه‌دهنده: ${providerLabel(provider)}`, callback_data: "bm:ai_provider" }],
       [{ text: `🧠 تغییر مدل: ${compactModelName(activeModel, 42)}`, callback_data: "bm:ai_models" }],
       [{ text: "⬅️ منوی اصلی", callback_data: "bm:menu" }]
@@ -926,6 +927,7 @@ function interactionSettingsText(config) {
     "📣 منشن و Reply برای پاسخ مستقیم استفاده می‌شود و سهمیه خودجوش را مصرف نمی‌کند.",
     `🗣 مشارکت خودجوش: احتمال ${Math.round(Number(config.autoParticipationChance || AI_AUTO_DEFAULT_REPLY_CHANCE) * 100)}٪؛ سقف ${AI_AUTO_GROUP_DAILY_LIMIT} بررسی روزانه. پیام‌های بی‌ربط همچنان نادیده گرفته می‌شوند.`,
     `🎲 پیام‌های شروع‌شده از طرف خود بات: ${Number(config.randomMessagesPerDay || 5)} بار در روز، در زمان‌های پراکنده تهران.`,
+    `🧠 هوشمندی مشارکت: ${config.smartParticipationEnabled === false ? "خاموش؛ فقط احتمال پایه بررسی می‌شود" : "روشن؛ زمان ورود، فعالیت اخیر و سکوت هوشمند در نظر گرفته می‌شود"}. ضدتکرار هم فعال است.`,
     "در OpenRouter ابتدا مدل انتخابی و حداکثر دو مدل رایگان جایگزین امتحان می‌شوند؛ پس از خطای ارائه‌دهندهٔ اصلی، سایر سرویس‌های دارای کلید نیز امتحان می‌شوند.",
     "<i>تغییر این تنظیمات فقط روی همین گروه اثر دارد. تغییر گزینه‌ها مخصوص ادمین‌هاست.</i>"
   ].join("\n");
@@ -3369,7 +3371,7 @@ async function handleCallback(env, query) {
   const ownerOnlyActions = [
     "settings", "pause", "resume", "reset_confirm", "reset_yes",
     "interaction", "ai_provider", "ai_models", "ai_models_refresh",
-    "interaction_toggle_master", "interaction_toggle_call", "interaction_toggle_auto", "auto_chance", "random_daily",
+    "interaction_toggle_master", "interaction_toggle_call", "interaction_toggle_auto", "interaction_toggle_smart", "auto_chance", "random_daily",
     "nickname_manage", "nickname_mode", "ai_tone"
   ];
   if ((ownerOnlyActions.includes(action) || action.startsWith("ai_models_page:") ||
@@ -3806,7 +3808,7 @@ async function handleCallback(env, query) {
     return;
   }
 
-  if (["interaction_toggle_master", "interaction_toggle_call", "interaction_toggle_auto"].includes(action)) {
+  if (["interaction_toggle_master", "interaction_toggle_call", "interaction_toggle_auto", "interaction_toggle_smart"].includes(action)) {
     if (!isBotOwner(query.from.id, env)) {
       await answerCallback(env, query, "فقط ادمین گروه اجازه تغییر این تنظیمات را دارد.");
       return;
@@ -3818,6 +3820,8 @@ async function handleCallback(env, query) {
       config.callResponseEnabled = config.callResponseEnabled === false;
     } else if (action === "interaction_toggle_auto") {
       config.autoParticipationEnabled = config.autoParticipationEnabled !== true;
+    } else if (action === "interaction_toggle_smart") {
+      config.smartParticipationEnabled = config.smartParticipationEnabled === false;
     }
 
     await saveGroupConfig(env, config);
