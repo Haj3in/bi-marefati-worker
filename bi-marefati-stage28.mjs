@@ -1362,12 +1362,31 @@ async function requestOpenRouter(env, messages, selectedModel, mode) {
 }
 
 function logAITokenUsage(provider, model, usage = {}) {
-  const promptTokens = Number(usage?.prompt_tokens ?? usage?.promptTokens ?? 0);
-  const completionTokens = Number(usage?.completion_tokens ?? usage?.completionTokens ?? 0);
-  const totalTokens = Number(usage?.total_tokens ?? usage?.totalTokens ?? promptTokens + completionTokens);
-  const cachedPromptTokens = Number(usage?.prompt_tokens_details?.cached_tokens ?? usage?.input_tokens_details?.cached_tokens ?? usage?.cached_tokens ?? 0);
-  const cost = usage?.cost ?? usage?.total_cost ?? null;
-  console.log("AI token usage:", { provider, model, promptTokens, completionTokens, totalTokens, cachedPromptTokens, reportedCost: cost });
+  // Accommodate OpenAI-compatible usage objects and Google's native token field names.
+  const promptTokens = Number(
+    usage?.prompt_tokens ?? usage?.promptTokens ?? usage?.promptTokenCount ?? usage?.input_tokens ?? 0
+  );
+  const completionTokens = Number(
+    usage?.completion_tokens ?? usage?.completionTokens ?? usage?.candidatesTokenCount ?? usage?.output_tokens ?? 0
+  );
+  const totalTokens = Number(
+    usage?.total_tokens ?? usage?.totalTokens ?? usage?.totalTokenCount ?? promptTokens + completionTokens
+  );
+  const cachedPromptTokens = Number(
+    usage?.prompt_tokens_details?.cached_tokens ??
+    usage?.input_tokens_details?.cached_tokens ??
+    usage?.promptTokensDetails?.cachedContentTokenCount ??
+    usage?.cached_tokens ?? 0
+  );
+  const reasoningTokens = Number(
+    usage?.completion_tokens_details?.reasoning_tokens ??
+    usage?.completionTokensDetails?.reasoningTokens ?? 0
+  );
+  const cost = usage?.cost ?? usage?.total_cost ?? usage?.cost_usd ?? null;
+  console.log("AI token usage:", {
+    provider, model, promptTokens, completionTokens, totalTokens,
+    cachedPromptTokens, reasoningTokens, reportedCost: cost
+  });
 }
 
 async function requestManageIt(env, messages, selectedModel, mode) {
