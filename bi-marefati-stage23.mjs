@@ -234,7 +234,7 @@ async function sendText(env, chatId, text, extra = {}) {
   });
 }
 
-function isBotOwner(userId, env, env) {
+function isBotOwner(userId, env) {
   const ownerId = String(env?.BOT_OWNER_ID || "").trim();
   return /^\d{5,20}$/.test(ownerId) && String(userId || "") === ownerId;
 }
