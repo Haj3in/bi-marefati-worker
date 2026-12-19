@@ -908,6 +908,9 @@ function interactionKeyboard(config) {
       [{ text: `🎯 احتمال پاسخ خودجوش: ${Math.round(Number(config.autoParticipationChance || AI_AUTO_DEFAULT_REPLY_CHANCE) * 100)}٪`, callback_data: "bm:auto_chance" }],
       [{ text: `🎲 پیام تصادفی روزانه: ${Number(config.randomMessagesPerDay || 5)} بار`, callback_data: "bm:random_daily" }],
       [{ text: `🧠 هوشمندی مشارکت: ${onOff(config.smartParticipationEnabled !== false)}`, callback_data: "bm:interaction_toggle_smart" }],
+      [{ text: `✨ واکنش ایموجی: ${onOff(config.autoReactionsEnabled !== false)}`, callback_data: "bm:interaction_toggle_reactions" }],
+      [{ text: `🎛 حالت رفتاری: ${(AI_BEHAVIOR_MODES[config.interactionBehaviorMode] || AI_BEHAVIOR_MODES.balanced).label}`, callback_data: "bm:behavior_mode" }],
+      [{ text: "📈 آمار هوش مصنوعی", callback_data: "bm:ai_analytics" }],
       [{ text: `🔌 ارائه‌دهنده: ${providerLabel(provider)}`, callback_data: "bm:ai_provider" }],
       [{ text: `🧠 تغییر مدل: ${compactModelName(activeModel, 42)}`, callback_data: "bm:ai_models" }],
       [{ text: "⬅️ منوی اصلی", callback_data: "bm:menu" }]
@@ -919,6 +922,8 @@ function interactionSettingsText(config) {
   const master = config.interactionEnabled !== false;
   const call = config.callResponseEnabled !== false;
   const auto = config.autoParticipationEnabled === true;
+  const reactions = config.autoReactionsEnabled !== false;
+  const behaviorMode = AI_BEHAVIOR_MODES[config.interactionBehaviorMode] || AI_BEHAVIOR_MODES.balanced;
   const provider = config.aiProvider || "openrouter";
   const model = provider === "manageit"
     ? (config.manageItModel || MANAGEIT_DEFAULT_MODEL)
@@ -939,6 +944,8 @@ function interactionSettingsText(config) {
     `🗣 مشارکت خودجوش: احتمال ${Math.round(Number(config.autoParticipationChance || AI_AUTO_DEFAULT_REPLY_CHANCE) * 100)}٪؛ سقف ${AI_AUTO_GROUP_DAILY_LIMIT} بررسی روزانه. پیام‌های بی‌ربط همچنان نادیده گرفته می‌شوند.`,
     `🎲 پیام‌های شروع‌شده از طرف خود بات: ${Number(config.randomMessagesPerDay || 5)} بار در روز، در زمان‌های پراکنده تهران.`,
     `🧠 هوشمندی مشارکت: ${config.smartParticipationEnabled === false ? "خاموش؛ فقط احتمال پایه بررسی می‌شود" : "روشن؛ زمان ورود، فعالیت اخیر و سکوت هوشمند در نظر گرفته می‌شود"}. ضدتکرار هم فعال است.`,
+    `✨ واکنش ایموجی: ${reactions ? "روشن؛ فقط روی پیام‌های دارای نشانهٔ احساسی و با فاصلهٔ زمانی" : "خاموش"}.`,
+    `🎛 حالت رفتاری: <b>${behaviorMode.label}</b> (روی احتمال مشارکت، مکث و تعداد واکنش‌ها اثر دارد).`,
     "در OpenRouter ابتدا مدل انتخابی و حداکثر دو مدل رایگان جایگزین امتحان می‌شوند؛ پس از خطای ارائه‌دهندهٔ اصلی، سایر سرویس‌های دارای کلید نیز امتحان می‌شوند.",
     "<i>تغییر این تنظیمات فقط روی همین گروه اثر دارد. تغییر گزینه‌ها مخصوص ادمین‌هاست.</i>"
   ].join("\n");
@@ -3476,13 +3483,13 @@ async function handleCallback(env, query) {
   const ownerOnlyActions = [
     "settings", "pause", "resume", "reset_confirm", "reset_yes",
     "interaction", "ai_provider", "ai_models", "ai_models_refresh",
-    "interaction_toggle_master", "interaction_toggle_call", "interaction_toggle_auto", "interaction_toggle_smart", "auto_chance", "random_daily",
+    "interaction_toggle_master", "interaction_toggle_call", "interaction_toggle_auto", "interaction_toggle_smart", "interaction_toggle_reactions", "auto_chance", "random_daily", "behavior_mode", "ai_analytics",
     "nickname_manage", "nickname_mode", "ai_tone"
   ];
   if ((ownerOnlyActions.includes(action) || action.startsWith("ai_models_page:") ||
        action.startsWith("gemini_models_page:") || action.startsWith("gemini_model:") ||
        action.startsWith("ai_provider:") || action.startsWith("mi_model:") || action.startsWith("or_model:") ||
-       (action.startsWith("ai_tone_set:") || action.startsWith("auto_chance_set:") || action.startsWith("random_daily_set:"))) &&
+       (action.startsWith("ai_tone_set:") || action.startsWith("auto_chance_set:") || action.startsWith("random_daily_set:") || action.startsWith("behavior_mode_set:"))) &&
       !isBotOwner(query.from.id, env)) {
     await answerCallback(env, query, "⛔ فقط مالک بات اجازه تغییر این بخش را دارد.");
     return;
@@ -3783,6 +3790,26 @@ async function handleCallback(env, query) {
     await editCallbackMessage(env, query, interactionSettingsText(config), interactionKeyboard(config));
     return;
   }
+  if (action === "behavior_mode") {
+    await answerCallback(env, query);
+    await editCallbackMessage(env, query, "<b>🎛 حالت رفتاری بی‌معرفتی</b>\\nحالت رفتاری شدت مشارکت و واکنش‌ها را تغییر می‌دهد؛ پروفایل لحن گروه جداگانه باقی می‌ماند.", behaviorModeKeyboard(config));
+    return;
+  }
+  if (action.startsWith("behavior_mode_set:")) {
+    const selected = action.slice("behavior_mode_set:".length);
+    if (!Object.prototype.hasOwnProperty.call(AI_BEHAVIOR_MODES, selected)) { await answerCallback(env, query, "حالت رفتاری معتبر نیست."); return; }
+    config.interactionBehaviorMode = selected;
+    await saveGroupConfig(env, config);
+    await answerCallback(env, query, "حالت رفتاری ذخیره شد.");
+    await editCallbackMessage(env, query, interactionSettingsText(config), interactionKeyboard(config));
+    return;
+  }
+  if (action === "ai_analytics") {
+    await answerCallback(env, query);
+    const analyticsText = await aiAnalyticsDashboardText(env, config);
+    await editCallbackMessage(env, query, analyticsText, { inline_keyboard: [[{ text: "🔄 بروزرسانی آمار", callback_data: "bm:ai_analytics" }], [{ text: "⬅️ بازگشت به رفتار و تعامل", callback_data: "bm:interaction" }]] });
+    return;
+  }
   if (action === "ai_provider") {
     await answerCallback(env, query);
     await editCallbackMessage(env, query, providerPickerText(config), providerPickerKeyboard(config));
@@ -3913,7 +3940,7 @@ async function handleCallback(env, query) {
     return;
   }
 
-  if (["interaction_toggle_master", "interaction_toggle_call", "interaction_toggle_auto", "interaction_toggle_smart"].includes(action)) {
+  if (["interaction_toggle_master", "interaction_toggle_call", "interaction_toggle_auto", "interaction_toggle_smart", "interaction_toggle_reactions"].includes(action)) {
     if (!isBotOwner(query.from.id, env)) {
       await answerCallback(env, query, "فقط ادمین گروه اجازه تغییر این تنظیمات را دارد.");
       return;
@@ -3927,6 +3954,8 @@ async function handleCallback(env, query) {
       config.autoParticipationEnabled = config.autoParticipationEnabled !== true;
     } else if (action === "interaction_toggle_smart") {
       config.smartParticipationEnabled = config.smartParticipationEnabled === false;
+    } else if (action === "interaction_toggle_reactions") {
+      config.autoReactionsEnabled = config.autoReactionsEnabled === false;
     }
 
     await saveGroupConfig(env, config);
