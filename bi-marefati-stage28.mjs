@@ -4474,3 +4474,61 @@ export default {
         multiGroup: true,
         inlineMenu: true,
         reminders: true,
+        birthdays: true,
+        groupEvents: true,
+        knownMemberRegistry: true,
+        conversationalInteraction: true,
+        interactionControls: true,
+        aiToneProfiles: true,
+        availableAiToneProfiles: Object.keys(AI_TONE_PROFILES),
+        aiIntegration: Boolean(env.OPENROUTER_API_KEY || env.MANAGEIT_API_KEY || env.GEMINI_API_KEY),
+        defaultAiProvider: "OpenRouter",
+        providerSelection: true,
+        supportedAiProviders: ["OpenRouter", "ManageIt", "Google Gemini"],
+        openRouterPrimaryConfigured: Boolean(env.OPENROUTER_API_KEY),
+        manageItAvailable: Boolean(env.MANAGEIT_API_KEY),
+        geminiAvailable: Boolean(env.GEMINI_API_KEY),
+        defaultOpenRouterModel: OPENROUTER_DEFAULT_MODEL,
+        defaultManageItModel: MANAGEIT_DEFAULT_MODEL,
+        defaultGeminiModel: GEMINI_DEFAULT_MODEL,
+        openRouterModelFallbacks: OPENROUTER_MAX_MODEL_FALLBACKS,
+        providerFallbackDelayMs: PROVIDER_FALLBACK_DELAY_MS,
+        aiModelSelection: true,
+        aiModelCatalog: "OpenRouter and Google Gemini live model APIs with KV cache",
+        autoParticipation: true,
+        smartParticipation: true,
+        smartParticipationDefault: true,
+        liveMessageReactions: true,
+        behaviorModes: Object.keys(AI_BEHAVIOR_MODES),
+        aiAnalyticsDashboard: true,
+        dailyAnalyticsPrivacySafe: true,
+        autoParticipationDefault: true,
+        autoParticipationChanceOptions: AI_AUTO_REPLY_CHANCES,
+        autoParticipationMaxAttemptsPerGroupPerDay: AI_AUTO_GROUP_DAILY_LIMIT,
+        randomMessagesPerDayOptions: [0, 5, 7, 10],
+        autoParticipationGlobalLimit: "unlimited",
+        autoParticipationLimitsSeparate: true,
+        directCallDailyLimit: "unlimited",
+        directCallCooldown: "none",
+        openRouterModelsRefreshable: true,
+        openRouterModelsRefreshIntervalHours: OPENROUTER_MODEL_CACHE_TTL_MS / 3600000,
+        geminiModelCatalog: "Google Gemini OpenAI-compatible models API with KV cache",
+        geminiModelsRefreshable: true,
+        geminiModelsRefreshIntervalHours: GEMINI_MODEL_CACHE_TTL_MS / 3600000,
+        reminderTimezone: TEHRAN_TZ,
+        calendar: "jalali"
+      });
+    }
+
+    return new Response("Bi Marefati Bot is running.");
+  },
+
+  async scheduled(controller, env) {
+    try {
+      await scheduledTask(controller, env);
+    } catch (error) {
+      console.error("Scheduled task failed:", error);
+      throw error;
+    }
+  }
+};
