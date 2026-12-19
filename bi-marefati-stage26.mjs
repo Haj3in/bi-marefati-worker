@@ -173,7 +173,7 @@ function normalizeAiProviderConfig(config) {
   config.aiModel = provider === "manageit" ? manageItModel : provider === "gemini" ? geminiModel : openRouterModel;
   config.aiToneProfile = normalizeAiToneProfile(config.aiToneProfile);
   config.autoParticipationChance = [0.07, 0.15, 0.23].includes(Number(config.autoParticipationChance)) ? Number(config.autoParticipationChance) : 0.15;
-  config.randomMessagesPerDay = [5, 7, 10].includes(Number(config.randomMessagesPerDay)) ? Number(config.randomMessagesPerDay) : 5;
+  config.randomMessagesPerDay = [0, 5, 7, 10].includes(Number(config.randomMessagesPerDay)) ? Number(config.randomMessagesPerDay) : 5;
   return config;
 }
 
@@ -1578,7 +1578,7 @@ function getTehranDayKey(now = new Date()) {
 }
 
 async function runScheduledRandomMessage(env, config, now) {
-  if (config.interactionEnabled === false || config.autoParticipationEnabled !== true || ![5, 7, 10].includes(Number(config.randomMessagesPerDay))) return;
+  if (config.interactionEnabled === false || ![5, 7, 10].includes(Number(config.randomMessagesPerDay))) return;
   const local = tehranParts(now);
   const minute = local.hour * 60 + local.minute;
   if (minute < 480 || minute >= 1380) return;
@@ -3574,11 +3574,11 @@ async function handleCallback(env, query) {
     if (!isBotOwner(query.from.id, env)) { await answerCallback(env, query, "فقط مالک بات می‌تواند این تنظیم را تغییر دهد."); return; }
     await answerCallback(env, query);
     const chanceMode = action === "auto_chance";
-    const options = chanceMode ? [{v:7,t:"۷٪"},{v:15,t:"۱۵٪"},{v:23,t:"۲۳٪"}] : [{v:5,t:"۵ بار در روز"},{v:7,t:"۷ بار در روز"},{v:10,t:"۱۰ بار در روز"}];
+    const options = chanceMode ? [{v:7,t:"۷٪"},{v:15,t:"۱۵٪"},{v:23,t:"۲۳٪"}] : [{v:0,t:"خاموش"},{v:5,t:"۵ بار در روز"},{v:7,t:"۷ بار در روز"},{v:10,t:"۱۰ بار در روز"}];
     const current = chanceMode ? Math.round(Number(config.autoParticipationChance || AI_AUTO_DEFAULT_REPLY_CHANCE) * 100) : Number(config.randomMessagesPerDay || 5);
     const rows = options.map(o => [{text:(o.v===current?"✅ ":"")+o.t,callback_data:"bm:"+(chanceMode?"auto_chance_set:":"random_daily_set:")+o.v}]);
     rows.push([{text:"⬅️ بازگشت",callback_data:"bm:interaction"}]);
-    await editCallbackMessage(env, query, chanceMode ? "<b>🎯 احتمال پاسخ خودجوش</b>\\nدرصد بالاتر علاوه بر بیشترشدن فرصت انتخاب، دستور مدل را هم برای پاسخ به شوخی و بحث‌های مرتبط بازتر می‌کند." : "<b>🎲 پیام‌های تصادفی روزانه</b>\\nبات در بازه‌های تصادفی روز، خودش یک پیام کوتاه یا شروع‌کننده بحث می‌فرستد.", {inline_keyboard:rows});
+    await editCallbackMessage(env, query, chanceMode ? "<b>🎯 احتمال پاسخ خودجوش</b>\\nدرصد بالاتر علاوه بر بیشترشدن فرصت انتخاب، دستور مدل را هم برای پاسخ به شوخی و بحث‌های مرتبط بازتر می‌کند." : "<b>🎲 پیام‌های تصادفی روزانه</b>\\nبات در بازه‌های تصادفی روز، خودش یک پیام کوتاه یا شروع‌کننده بحث می‌فرستد؛ این گزینه مستقل از احتمال پاسخ به پیام اعضاست و با انتخاب «خاموش» غیرفعال می‌شود.", {inline_keyboard:rows});
     return;
   }
   if (action.startsWith("auto_chance_set:") || action.startsWith("random_daily_set:")) {
