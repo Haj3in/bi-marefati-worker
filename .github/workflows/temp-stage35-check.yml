@@ -1,0 +1,17 @@
+name: Temporary Stage 35 syntax check
+on:
+  push:
+    branches:
+      - main
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: stage35-ai-queue
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Node syntax check
+        run: node --check bi-marefati-stage35.mjs
