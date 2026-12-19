@@ -2450,7 +2450,7 @@ async function handleNicknameCommand(env, config, message, args) {
     return true;
   }
   const replyUser = message.reply_to_message?.from;
-  const nickname = String(args || "").trim().slice(0, 80);
+  const nickname = String(args || "").trim();
   if (!replyUser || replyUser.is_bot || !nickname) {
     await sendText(env, message.chat.id,
       "برای ثبت لقب، روی پیام همان عضو Reply کن و بنویس: <code>/nickname لقب</code>");
@@ -3683,7 +3683,7 @@ async function handleCallback(env, query) {
     await editCallbackMessage(env, query,
       rows.length > 1
         ? `<b>🏷️ مدیریت لقب اعضا</b>\nلقب‌های دائمی ثبت‌شده در این گروه. برای حذف یک لقب روی ردیف همان عضو بزن.\n\nتعداد لقب‌های ثبت‌شده: ${rows.length - 1}`
-        : "<b>🏷️ مدیریت لقب اعضا</b>\nهنوز هیچ لقب دائمی برای اعضای شناخته‌شدهٔ این گروه ثبت نشده است.\n\nبرای ثبت لقب: <code>/nickname @username لقب</code>",
+        : "<b>🏷️ مدیریت لقب اعضا</b>\nهنوز هیچ لقب دائمی برای اعضای شناخته‌شدهٔ این گروه ثبت نشده است.\n\nبرای ثبت لقب، روی پیام عضو Reply کن و بنویس: <code>/nickname لقب</code>",
       { inline_keyboard: rows });
     return;
   }
