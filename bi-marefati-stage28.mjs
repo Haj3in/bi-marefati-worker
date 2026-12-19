@@ -947,7 +947,7 @@ function interactionSettingsText(config) {
     `✨ واکنش ایموجی: ${reactions ? "روشن؛ فقط روی پیام‌های دارای نشانهٔ احساسی و با فاصلهٔ زمانی" : "خاموش"}.`,
     `🎛 حالت رفتاری: <b>${behaviorMode.label}</b> (روی احتمال مشارکت، مکث و تعداد واکنش‌ها اثر دارد).`,
     "در OpenRouter ابتدا مدل انتخابی و حداکثر دو مدل رایگان جایگزین امتحان می‌شوند؛ پس از خطای ارائه‌دهندهٔ اصلی، سایر سرویس‌های دارای کلید نیز امتحان می‌شوند.",
-    "<i>تغییر این تنظیمات فقط روی همین گروه اثر دارد. تغییر گزینه‌ها مخصوص ادمین‌هاست.</i>"
+    "<i>تغییر این تنظیمات فقط روی همین گروه اثر دارد و فقط مالک اصلی بات می‌تواند آن‌ها را تغییر دهد.</i>"
   ].join("\n");
 }
 
@@ -1757,6 +1757,7 @@ async function maybeReactToMessage(env, message, config) {
     return true;
   } catch (error) {
     AI_REACTION_BLOCKED_UNTIL.set(chatId, now + 10 * 60 * 1000);
+    try { await incrementDailyAIAnalytics(env, chatId, "reactionErrors"); } catch (analyticsError) { console.warn("Reaction error analytics save failed:", String(analyticsError?.message || analyticsError)); }
     console.warn("Telegram message reaction was not accepted; pausing reactions temporarily:", { chatId, messageId: message.message_id, error: String(error?.message || error).slice(0, 250) });
     return false;
   }
@@ -1784,6 +1785,7 @@ async function aiAnalyticsDashboardText(env, config) {
     "",
     `<b>تعامل زنده</b>`,
     `واکنش‌های ایموجی موفق: ${Number(stats.reactions || 0)}`,
+    `واکنش‌های ناموفق/غیرمجاز: ${Number(stats.reactionErrors || 0)}`,
     `تلاش‌های شروع پیام تصادفی: ${randomAttempts}`,
     `پیام‌های تصادفی ارسال‌شده: ${randomSent}`,
     "",
@@ -1843,7 +1845,7 @@ async function runInteractionAI(env, message, updateId, config, mode) {
     }
 
     if (!replyText) { stats.noReplies += 1; return true; }
-    if (mode === "auto" && (isRecentRepeatedAIReply(message.chat.id, replyText) || stats.replyHashes.includes(aiReplyFingerprint(replyText)))) {
+    if (mode === "auto" && (stats.replyHashes.includes(aiReplyFingerprint(replyText)) || isRecentRepeatedAIReply(message.chat.id, replyText))) {
       stats.antiRepeatSuppressions += 1;
       stats.noReplies += 1;
       console.log("AI spontaneous reply suppressed as a recent repeat", { chatId: message.chat.id });
