@@ -1586,21 +1586,33 @@ function getTehranDayKey(now = new Date()) {
 }
 
 async function runScheduledRandomMessage(env, config, now) {
-  if (config.interactionEnabled === false || ![5, 7, 10].includes(Number(config.randomMessagesPerDay))) return;
+  const target = Number(config.randomMessagesPerDay);
+  if (config.interactionEnabled === false || ![5, 7, 10].includes(target)) return;
   const local = tehranParts(now);
   const minute = local.hour * 60 + local.minute;
   if (minute < 480 || minute >= 1380) return;
   const day = getTehranDayKey(now);
   const key = `${AI_RANDOM_DAILY_PREFIX}${config.chatId}:${day}`;
   let state = await env.DB.get(key, "json");
-  if (!state || state.day !== day) state = { day, sent: 0, nextMinute: Math.max(480, minute) + Math.floor(Math.random() * 45) + 10 };
-  const target = Number(config.randomMessagesPerDay) || 5;
-  if (state.sent >= target || minute < Number(state.nextMinute || 0)) { await env.DB.put(key, JSON.stringify(state), { expirationTtl: 172800 }); return; }
+  const initialized = !state || state.day !== day;
+  if (initialized) state = { day, sent: 0, attempts: 0, nextMinute: Math.max(480, minute) + Math.floor(Math.random() * 45) + 10 };
+  if (Number(state.sent || 0) >= target) { if (initialized) await env.DB.put(key, JSON.stringify(state), { expirationTtl: 172800 }); return; }
+  if (minute < Number(state.nextMinute || 0)) { if (initialized) await env.DB.put(key, JSON.stringify(state), { expirationTtl: 172800 }); return; }
+  state.attempts = Number(state.attempts || 0) + 1;
   const syntheticMessage = { chat: { id: config.chatId, type: "supergroup", title: config.title || "گروه" }, from: { id: 0, is_bot: true, first_name: "بی‌معرفتی" }, message_id: 0, text: "خودت یک پیام کوتاه و طبیعی برای شروع یک گفت‌وگوی تازه در این گروه بنویس؛ می‌تواند شوخی، سؤال جالب یا یک تیکه دوستانه باشد. به زمان‌بندی یا ربات‌بودنت اشاره نکن و موضوع را از خودت بساز." };
   try {
     const answer = await generateAIReply(env, syntheticMessage, config, "auto");
-    if (answer) { await sendText(env, config.chatId, answer); state.sent += 1; console.log("Scheduled spontaneous AI message sent", { chatId: config.chatId, sent: state.sent, target }); }
-  } catch (error) { console.error("Scheduled spontaneous AI message failed", config.chatId, String(error?.message || error)); }
+    if (answer && !isRecentRepeatedAIReply(config.chatId, answer)) {
+      await sendText(env, config.chatId, answer);
+      state.sent = Number(state.sent || 0) + 1;
+      AI_LAST_BOT_ACTIVITY.set(String(config.chatId), now.getTime());
+      console.log("Scheduled spontaneous AI message sent", { chatId: config.chatId, sent: state.sent, target });
+    } else {
+      console.log("Scheduled spontaneous AI message skipped", { chatId: config.chatId, reason: answer ? "recent-repeat" : "model-no-reply" });
+    }
+  } catch (error) {
+    console.error("Scheduled spontaneous AI message failed", config.chatId, String(error?.message || error));
+  }
   state.nextMinute = minute + 45 + Math.floor(Math.random() * 100);
   await env.DB.put(key, JSON.stringify(state), { expirationTtl: 172800 });
 }
@@ -4229,7 +4241,7 @@ export default {
       return Response.json({
         status: "online",
         bot: "bi-marefati",
-        stage: 26,
+        stage: 27,
         ownerAccessControl: true,
         perMemberMemory: true,
         ownerNicknameManagement: true,
@@ -4265,6 +4277,8 @@ export default {
         aiModelSelection: true,
         aiModelCatalog: "OpenRouter and Google Gemini live model APIs with KV cache",
         autoParticipation: true,
+        smartParticipation: true,
+        smartParticipationDefault: true,
         autoParticipationDefault: true,
         autoParticipationChanceOptions: AI_AUTO_REPLY_CHANCES,
         autoParticipationMaxAttemptsPerGroupPerDay: AI_AUTO_GROUP_DAILY_LIMIT,
