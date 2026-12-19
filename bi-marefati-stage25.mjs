@@ -4123,6 +4123,8 @@ export default {
         knownMemberRegistry: true,
         conversationalInteraction: true,
         interactionControls: true,
+        aiToneProfiles: true,
+        availableAiToneProfiles: Object.keys(AI_TONE_PROFILES),
         aiIntegration: Boolean(env.OPENROUTER_API_KEY || env.MANAGEIT_API_KEY || env.GEMINI_API_KEY),
         defaultAiProvider: "OpenRouter",
         providerSelection: true,
