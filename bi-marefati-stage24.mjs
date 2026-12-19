@@ -1508,7 +1508,9 @@ async function runInteractionAI(env, message, updateId, config, mode) {
       provider: config.aiProvider || "openrouter",
       model: config.aiProvider === "manageit"
         ? (config.manageItModel || MANAGEIT_DEFAULT_MODEL)
-        : (config.openRouterModel || config.aiModel || OPENROUTER_DEFAULT_MODEL)
+        : config.aiProvider === "gemini"
+          ? (config.geminiModel || GEMINI_DEFAULT_MODEL)
+          : (config.openRouterModel || config.aiModel || OPENROUTER_DEFAULT_MODEL)
     });
   }
 
@@ -3168,6 +3170,7 @@ async function handleCallback(env, query) {
     "nickname_manage", "nickname_mode"
   ];
   if ((ownerOnlyActions.includes(action) || action.startsWith("ai_models_page:") ||
+       action.startsWith("gemini_models_page:") || action.startsWith("gemini_model:") ||
        action.startsWith("ai_provider:") || action.startsWith("mi_model:") || action.startsWith("or_model:")) &&
       !isBotOwner(query.from.id, env)) {
     await answerCallback(env, query, "⛔ فقط مالک بات اجازه تغییر این بخش را دارد.");
@@ -3414,42 +3417,68 @@ async function handleCallback(env, query) {
     return;
   }
 
-  if (action === "ai_provider:openrouter" || action === "ai_provider:manageit") {
+  if (action === "ai_provider:openrouter" || action === "ai_provider:manageit" || action === "ai_provider:gemini") {
     if (!isBotOwner(query.from.id, env)) {
-      await answerCallback(env, query, "فقط ادمین گروه اجازه تغییر ارائه‌دهنده را دارد.");
+      await answerCallback(env, query, "فقط مالک بات اجازه تغییر ارائه‌دهنده را دارد.");
       return;
     }
-    const selectedProvider = action.endsWith(":manageit") ? "manageit" : "openrouter";
+    const selectedProvider = action.endsWith(":manageit") ? "manageit" : action.endsWith(":gemini") ? "gemini" : "openrouter";
     config.aiProvider = selectedProvider;
     config.aiModel = selectedProvider === "manageit"
       ? (config.manageItModel || MANAGEIT_DEFAULT_MODEL)
-      : (config.openRouterModel || OPENROUTER_DEFAULT_MODEL);
+      : selectedProvider === "gemini"
+        ? (config.geminiModel || GEMINI_DEFAULT_MODEL)
+        : (config.openRouterModel || OPENROUTER_DEFAULT_MODEL);
     await saveGroupConfig(env, config);
     await answerCallback(env, query, `سرویس اصلی روی ${providerLabel(selectedProvider)} تنظیم شد.`);
     await editCallbackMessage(env, query, interactionSettingsText(config), interactionKeyboard(config));
     return;
   }
 
-  if (action === "ai_models" || action.startsWith("ai_models_page:")) {
+  if (action === "ai_models" || action.startsWith("ai_models_page:") || action.startsWith("gemini_models_page:")) {
     if (config.aiProvider === "manageit") {
       await answerCallback(env, query);
       await editCallbackMessage(env, query, manageItModelPickerText(config), manageItModelPickerKeyboard(config));
+      return;
+    }
+    if (config.aiProvider === "gemini") {
+      const page = action.startsWith("gemini_models_page:") ? Math.max(0, Number(action.split(":")[1]) || 0) : 0;
+      await answerCallback(env, query);
+      const catalog = await getGeminiModelCatalog(env, false);
+      const safePage = Math.min(page, Math.max(0, Math.ceil((catalog.models.length || 1) / OPENROUTER_MODEL_PAGE_SIZE) - 1));
+      await editCallbackMessage(env, query, geminiModelPickerText(config, catalog), geminiModelPickerKeyboard(config, catalog.models, safePage));
       return;
     }
     const page = action.startsWith("ai_models_page:") ? Math.max(0, Number(action.split(":")[1]) || 0) : 0;
     await answerCallback(env, query);
     const catalog = await getOpenRouterModelCatalog(env, false);
     const safePage = Math.min(page, Math.max(0, Math.ceil((catalog.models.length || 1) / OPENROUTER_MODEL_PAGE_SIZE) - 1));
-    await editCallbackMessage(
-      env,
-      query,
-      modelPickerText(config, catalog),
-      modelPickerKeyboard(config, catalog.models, safePage)
-    );
+    await editCallbackMessage(env, query, modelPickerText(config, catalog), modelPickerKeyboard(config, catalog.models, safePage));
     return;
   }
 
-  if (action.startsWith("mi_model:")) {
+  if (action.startsWith("gemini_model:")) {
+    if (!isBotOwner(query.from.id, env)) {
+      await answerCallback(env, query, "فقط مالک بات اجازه تغییر مدل هوش مصنوعی را دارد.");
+      return;
+    }
+    const index = Number(action.slice("gemini_model:".length));
+    const catalog = await getGeminiModelCatalog(env, false);
+    const selected = Number.isInteger(index) ? catalog.models[index] : null;
+    if (!selected) {
+      await answerCallback(env, query, "مدل انتخاب‌شده در فهرست فعلی Gemini پیدا نشد؛ فهرست را بروزرسانی کن.");
+      return;
+    }
+    config.aiProvider = "gemini";
+    config.geminiModel = selected.id;
+    config.aiModel = selected.id;
+    await saveGroupConfig(env, config);
+    await answerCallback(env, query, `مدل ${selected.name} از Google Gemini انتخاب شد.`);
+    await editCallbackMessage(env, query, geminiModelPickerText(config, catalog), geminiModelPickerKeyboard(config, catalog.models, Math.floor(index / OPENROUTER_MODEL_PAGE_SIZE)));
+    return;
+  }
+
+  if (action.startsWith("mi_model:"))
     if (!isBotOwner(query.from.id, env)) {
       await answerCallback(env, query, "فقط ادمین گروه اجازه تغییر مدل را دارد.");
       return;
@@ -3471,17 +3500,18 @@ async function handleCallback(env, query) {
 
   if (action === "ai_models_refresh") {
     if (!isBotOwner(query.from.id, env)) {
-      await answerCallback(env, query, "فقط ادمین گروه اجازه بروزرسانی فهرست مدل‌ها را دارد.");
+      await answerCallback(env, query, "فقط مالک بات اجازه بروزرسانی فهرست مدل‌ها را دارد.");
+      return;
+    }
+    if (config.aiProvider === "gemini") {
+      await answerCallback(env, query, "در حال دریافت فهرست زنده Gemini...");
+      const catalog = await getGeminiModelCatalog(env, true);
+      await editCallbackMessage(env, query, geminiModelPickerText(config, catalog), geminiModelPickerKeyboard(config, catalog.models, 0));
       return;
     }
     await answerCallback(env, query, "در حال دریافت فهرست زنده OpenRouter...");
     const catalog = await getOpenRouterModelCatalog(env, true);
-    await editCallbackMessage(
-      env,
-      query,
-      modelPickerText(config, catalog),
-      modelPickerKeyboard(config, catalog.models, 0)
-    );
+    await editCallbackMessage(env, query, modelPickerText(config, catalog), modelPickerKeyboard(config, catalog.models, 0));
     return;
   }
 
@@ -3963,14 +3993,16 @@ export default {
         knownMemberRegistry: true,
         conversationalInteraction: true,
         interactionControls: true,
-        aiIntegration: Boolean(env.OPENROUTER_API_KEY || env.MANAGEIT_API_KEY),
+        aiIntegration: Boolean(env.OPENROUTER_API_KEY || env.MANAGEIT_API_KEY || env.GEMINI_API_KEY),
         defaultAiProvider: "OpenRouter",
         providerSelection: true,
-        supportedAiProviders: ["OpenRouter", "ManageIt"],
+        supportedAiProviders: ["OpenRouter", "ManageIt", "Google Gemini"],
         openRouterPrimaryConfigured: Boolean(env.OPENROUTER_API_KEY),
         manageItAvailable: Boolean(env.MANAGEIT_API_KEY),
+        geminiAvailable: Boolean(env.GEMINI_API_KEY),
         defaultOpenRouterModel: OPENROUTER_DEFAULT_MODEL,
         defaultManageItModel: MANAGEIT_DEFAULT_MODEL,
+        defaultGeminiModel: GEMINI_DEFAULT_MODEL,
         openRouterModelFallbacks: OPENROUTER_MAX_MODEL_FALLBACKS,
         providerFallbackDelayMs: PROVIDER_FALLBACK_DELAY_MS,
         aiModelSelection: true,
@@ -3985,6 +4017,9 @@ export default {
         directCallCooldown: "none",
         openRouterModelsRefreshable: true,
         openRouterModelsRefreshIntervalHours: OPENROUTER_MODEL_CACHE_TTL_MS / 3600000,
+        geminiModelCatalog: "Google Gemini OpenAI-compatible models API with KV cache",
+        geminiModelsRefreshable: true,
+        geminiModelsRefreshIntervalHours: GEMINI_MODEL_CACHE_TTL_MS / 3600000,
         reminderTimezone: TEHRAN_TZ,
         calendar: "jalali"
       });
