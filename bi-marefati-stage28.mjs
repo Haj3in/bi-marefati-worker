@@ -1023,7 +1023,7 @@ function getTelegramMessageText(message) {
   return String(message?.text || message?.caption || "").trim();
 }
 
-function buildAIUserMessage(message, mode = "called", modeChance = AI_AUTO_DEFAULT_REPLY_CHANCE, activityCount = 1) {
+function buildAIUserMessage(message, mode = "called", modeChance = AI_AUTO_DEFAULT_REPLY_CHANCE) {
   const currentText = getTelegramMessageText(message).slice(0, AI_MAX_INPUT_CHARS);
   const repliedText = getTelegramMessageText(message.reply_to_message).slice(0, AI_MAX_INPUT_CHARS);
   const sections = [];
@@ -1036,7 +1036,7 @@ function buildAIUserMessage(message, mode = "called", modeChance = AI_AUTO_DEFAU
   sections.push(`پیام فعلی گروه:\n${currentText || "پیام متنی قابل‌خواندن وجود ندارد."}`);
   if (mode === "auto") {
     sections.push(
-      `نوع نوبت: مشارکت خودجوش و بدون صدا زده شدن. احتمال انتخاب این گروه ${Math.round(Number(modeChance || AI_AUTO_DEFAULT_REPLY_CHANCE) * 100)}٪ است و در سه دقیقه اخیر حدود ${Math.max(1, Number(activityCount) || 1)} پیام تازه دیده شده است. اگر موضوع ادامه‌دار، پرسشی، بامزه یا نیازمند واکنش طبیعی است، پاسخ مرتبط و کوتاه بده؛ اگر پیام کاملاً بی‌ربط، تکراری، مبهم یا حساس است، دقیقاً فقط [[NO_REPLY]] بنویس. برای پرکردن سکوت پیام نساز.`
+      `نوع نوبت: مشارکت خودجوش و بدون صدا زده شدن. احتمال پایه انتخاب این گروه ${Math.round(Number(modeChance || AI_AUTO_DEFAULT_REPLY_CHANCE) * 100)}٪ است. وقتی پیام به بحث مرتبط است، سؤال دارد، شوخی یا کل‌کل است، یا واکنش کوتاه و طبیعی تو به گرم‌شدن گفتگو کمک می‌کند، با احتمال بالا پاسخ بده و بیش‌ازحد سخت‌گیر نباش. فقط برای پیام کاملاً بی‌ربط، تکراری، مبهم یا حساس [[NO_REPLY]] بده. برای پرکردن سکوت پیام نساز.`
     );
   } else {
     sections.push("نوع نوبت: کاربر مستقیماً با منشن یا Reply تو را صدا زده؛ متناسب با متنش جواب بده.");
@@ -1618,7 +1618,7 @@ async function runScheduledRandomMessage(env, config, now) {
   let state = await env.DB.get(key, "json");
   const initialized = !state || state.day !== day;
   if (initialized) state = { day, sent: 0, attempts: 0, nextMinute: Math.max(480, minute) + Math.floor(Math.random() * 45) + 10 };
-  if (Number(state.sent || 0) >= target) { if (initialized) await env.DB.put(key, JSON.stringify(state), { expirationTtl: 172800 }); return; }
+  if (Number(state.sent || 0) >= target || Number(state.attempts || 0) >= target * 2) { if (initialized) await env.DB.put(key, JSON.stringify(state), { expirationTtl: 172800 }); return; }
   if (minute < Number(state.nextMinute || 0)) { if (initialized) await env.DB.put(key, JSON.stringify(state), { expirationTtl: 172800 }); return; }
   state.attempts = Number(state.attempts || 0) + 1;
   const syntheticMessage = { chat: { id: config.chatId, type: "supergroup", title: config.title || "گروه" }, from: { id: 0, is_bot: true, first_name: "بی‌معرفتی" }, message_id: 0, text: "خودت یک پیام کوتاه و طبیعی برای شروع یک گفت‌وگوی تازه در این گروه بنویس؛ می‌تواند شوخی، سؤال جالب یا یک تیکه دوستانه باشد. به زمان‌بندی یا ربات‌بودنت اشاره نکن و موضوع را از خودت بساز." };
