@@ -2417,27 +2417,10 @@ async function canSetNickname(env, config, userId) {
   return isAdmin(env, config.chatId, userId);
 }
 
-async function resolveNicknameTarget(env, chatId, message, targetSpec) {
+async function resolveNicknameTarget(env, chatId, message) {
   const members = (await env.DB.get(statsMembersKey(chatId), "json")) || {};
-  let user = null;
-  let username = "";
-  if (targetSpec?.kind === "reply") {
-    user = targetSpec.message?.from || null;
-  } else if (targetSpec?.kind === "id") {
-    try {
-      const member = await telegram(env, "getChatMember", { chat_id: chatId, user_id: Number(targetSpec.value) });
-      if (["left", "kicked"].includes(member.status)) return null;
-      user = member.user;
-    } catch (error) {
-      console.error("Nickname target lookup by ID failed:", error);
-      return null;
-    }
-  } else if (targetSpec?.kind === "username") {
-    const found = await findKnownMemberByUsername(env, chatId, targetSpec.value);
-    if (found) return found;
-    return null;
-  }
-  if (!user?.id) return null;
+  const user = message.reply_to_message?.from || null;
+  if (!user?.id || user.is_bot) return null;
   const userId = String(user.id);
   const existing = members[userId] || {};
   const firstName = String(user.first_name || existing.firstName || "عضو").slice(0, 80);
@@ -2467,34 +2450,20 @@ async function handleNicknameCommand(env, config, message, args) {
     return true;
   }
   const replyUser = message.reply_to_message?.from;
-  let targetSpec = null;
-  let nickname = "";
-  const usernameMatch = String(args || "").match(/^@([A-Za-z0-9_]{3,})\s+([\s\S]{1,80})$/);
-  const idMatch = String(args || "").match(/^(\d{5,20})\s+([\s\S]{1,80})$/);
-  if (usernameMatch) {
-    targetSpec = { kind: "username", value: usernameMatch[1] };
-    nickname = usernameMatch[2].trim();
-  } else if (idMatch) {
-    targetSpec = { kind: "id", value: idMatch[1] };
-    nickname = idMatch[2].trim();
-  } else if (replyUser && !replyUser.is_bot && String(args || "").trim()) {
-    targetSpec = { kind: "reply", message: message.reply_to_message };
-    nickname = String(args).trim().slice(0, 80);
-  } else {
+  const nickname = String(args || "").trim().slice(0, 80);
+  if (!replyUser || replyUser.is_bot || !nickname) {
     await sendText(env, message.chat.id,
-      "فرمت‌های ثبت لقب:\n<code>/nickname @username لقب</code> (اگر عضو قبلاً شناخته شده باشد)\n<code>/nickname 123456789 لقب</code> (آیدی عددی)\nیا روی پیام خود عضو Reply کن و بنویس: <code>/nickname لقب</code>");
+      "برای ثبت لقب، روی پیام همان عضو Reply کن و بنویس: <code>/nickname لقب</code>");
     return true;
   }
   if (!nickname || nickname.length > 80) {
     await sendText(env, message.chat.id, "لقب باید بین ۱ تا ۸۰ نویسه باشد.");
     return true;
   }
-  const target = await resolveNicknameTarget(env, message.chat.id, message, targetSpec);
+  const target = await resolveNicknameTarget(env, message.chat.id, message);
   if (!target) {
     await sendText(env, message.chat.id,
-      targetSpec.kind === "username"
-        ? "این یوزرنیم هنوز در فهرست شناخته‌شده‌ها نیست. از روش آیدی عددی یا Reply به پیام خودش استفاده کن."
-        : "نتوانستم این حساب را به‌عنوان عضو فعلی گروه تأیید کنم. آیدی عددی را بررسی کن یا روی پیام خودش Reply بزن.");
+      "نتوانستم عضو موردنظر را از پیام ریپلای‌شده تشخیص بدهم. روی پیام خودش Reply کن.");
     return true;
   }
   const memory = await getMemberMemory(env, message.chat.id, target.userId);
@@ -2778,9 +2747,7 @@ function helpMessage() {
     "",
     "<b>دستورهای هوش مصنوعی و حافظه اعضا</b>",
     "/aitest - تست مستقل اتصال OpenRouter و ManageIt (مدیر گروه/مدیر بات)",
-    "/nickname @username لقب - ثبت لقب با یوزرنیم (برای عضو شناخته‌شده)",
-    "/nickname 123456789 لقب - ثبت لقب با آیدی عددی",
-    "یا روی پیام عضو Reply کن و بنویس: /nickname لقب",
+    "برای ثبت لقب: روی پیام عضو Reply کن و بنویس /nickname لقب",
     "اجازه ثبت لقب از تنظیمات تعیین می‌شود: فقط مدیران گروه یا همه اعضا؛ مستقل از مدیران اختصاصی بات.",
     "/forgetmember @username - پاک‌کردن لقب و تمام یادداشت‌های ذخیره‌شدهٔ عضو (فقط مالک بات)",
     "برای افزودن یک یادداشت درباره عضو: به یکی از پیام‌های خود بات Reply کن و در متن پاسخ، @username عضو و توضیحت را بنویس. این قابلیت فقط برای مالک بات است.",
