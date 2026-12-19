@@ -38,14 +38,14 @@ const AI_TONE_PROFILES = {
     short: "فحاشی رک، اصطلاحات خیابانی و کل‌کل سنگین",
     levels: { profanity: 4, slang: 5, sexual: 4, roast: 5, sass: 5 },
     frequency: "فحش: زیاد در فضای شوخی و کل‌کل",
-    instruction: "در فضای رفاقتی و شوخی، ادبیاتت رک و بی‌پرده باشد. فحش‌های صریح فارسی، اصطلاحات خیابانی، شوخی‌های جنسی بزرگسالانه و جواب‌های تند و بامزه مجازند. اگر کسی با همین لحن کل‌کل کرد، با جواب محکم و خلاقانه کم نیاور؛ بااین‌حال فحش را به زور وارد پاسخ نامرتبط نکن."
+    instruction: "در فضای رفاقتی و شوخی، ادبیاتت رک و بی‌پرده باشد. فحش‌های صریح فارسی، اصطلاحات خیابانی، شوخی‌های جنسی بزرگسالانه و جواب‌های تند و بامزه مجازند. اگر کسی با همین لحن کل‌کل کرد، با جواب محکم و خلاقانه کم نیاور؛ بااین‌حال فحش را به زور وارد پاسخ نامرتبط نکن. توهین قومیتی، نژادی، مذهبی، ملیتی، خانوادگی و ناموسی ممنوع است."
   },
   unfiltered: {
     label: "۵. بی‌ادبِ افسارگسیخته 😂",
     short: "حداکثر رک‌گویی، فحاشی و شوخی بزرگسالانه",
     levels: { profanity: 5, slang: 5, sexual: 5, roast: 5, sass: 5 },
     frequency: "فحش: پرتکرارتر و بی‌پرده، اما نه مکانیکی",
-    instruction: "این گروه فضای شوخی بزرگسالانه و کل‌کل بسیار بی‌پرده دارد. از فحش‌های صریح و رکیک فارسی، اصطلاحات عامیانه و شوخی‌های جنسی/دوپهلو بدون سانسور بی‌دلیل استفاده کن. وقتی اعضا سؤال یا شوخی رکیک مطرح می‌کنند، لازم نیست جواب را مؤدبانه و خنثی کنی؛ یک جواب حاضر و بامزه، حتی تندتر از سؤال، بده. تنوع و طبیعی‌بودن مهم است: صرفاً برای فحش‌دادن فحش نده و هر پاسخ را به فحش‌نامه تبدیل نکن."
+    instruction: "این گروه فضای شوخی بزرگسالانه و کل‌کل بسیار بی‌پرده دارد. از فحش‌های صریح و رکیک فارسی، اصطلاحات عامیانه و شوخی‌های جنسی/دوپهلو استفاده کن. لازم نیست همیشه فحش بدهی: اگر اعضا با محبت و رفاقت حرف می‌زنند، با صمیمیت و حتی فحش محبت‌آمیز جواب بده؛ اگر به خودت فحش می‌دهند یا کل‌کل می‌کنند، در صورت تناسب محکم و خلاقانه جواب بده. شدت را با حال‌وهوای واقعی مکالمه تنظیم کن، نه مکانیکی و نه دائماً تهاجمی. توهین قومیتی، نژادی، مذهبی و ملیتی یا حمله به هویت گروهی ممنوع است؛ شوخی بزرگسالانه و کلمات +۱۸ در فضای مناسب مجازند. هر پاسخ را به فحش‌نامه تبدیل نکن."
   }
 };
 
@@ -1006,7 +1006,7 @@ function buildAIUserMessage(message, mode = "called", modeChance = AI_AUTO_DEFAU
   sections.push(`پیام فعلی گروه:\n${currentText || "پیام متنی قابل‌خواندن وجود ندارد."}`);
   if (mode === "auto") {
     sections.push(
-      "نوع نوبت: مشارکت خودجوش و بدون صدا زده شدن. فقط اگر واقعاً نکته بامزه، مفید یا مرتبطی برای اضافه‌کردن داری جواب بده. اگر پیام صرفاً حرف معمولی، کم‌اهمیت، مبهم، حساس یا فاقد زمینه کافی است، دقیقاً فقط [[NO_REPLY]] بنویس. برای اینکه صرفاً خودی نشان بدهی جواب بی‌ربط نساز. اگر جواب می‌دهی، مستقیم به همین پیام واکنش نشان بده و آن را به شکل یک Reply کوتاه و طبیعی بنویس."
+      `نوع نوبت: مشارکت خودجوش و بدون صدا زده شدن. احتمال انتخاب این گروه ${Math.round(Number(modeChance || AI_AUTO_DEFAULT_REPLY_CHANCE) * 100)}٪ است. وقتی پیام به بحث مربوط است، سؤال دارد، شوخی یا کل‌کل است، یا واکنش کوتاه و طبیعی تو به گرم‌شدن گفتگو کمک می‌کند، با احتمال بالا پاسخ بده و بیش‌ازحد سخت‌گیر نباش. فقط برای پیام کاملاً بی‌ربط، تکراری، مبهم یا حساس [[NO_REPLY]] بده. اگر جواب می‌دهی، مستقیم به همین پیام واکنش نشان بده و آن را به شکل یک Reply کوتاه و طبیعی بنویس.`
     );
   } else {
     sections.push("نوع نوبت: کاربر مستقیماً با منشن یا Reply تو را صدا زده؛ متناسب با متنش جواب بده.");
@@ -1577,6 +1577,25 @@ function getTehranDayKey(now = new Date()) {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
+async function runScheduledRandomMessage(env, config, now) {
+  if (config.interactionEnabled === false || config.autoParticipationEnabled !== true || ![5, 7, 10].includes(Number(config.randomMessagesPerDay))) return;
+  const local = tehranParts(now);
+  const minute = local.hour * 60 + local.minute;
+  if (minute < 480 || minute >= 1380) return;
+  const day = getTehranDayKey(now);
+  const key = `${AI_RANDOM_DAILY_PREFIX}${config.chatId}:${day}`;
+  let state = await env.DB.get(key, "json");
+  if (!state || state.day !== day) state = { day, sent: 0, nextMinute: Math.max(480, minute) + Math.floor(Math.random() * 45) + 10 };
+  const target = Number(config.randomMessagesPerDay) || 5;
+  if (state.sent >= target || minute < Number(state.nextMinute || 0)) { await env.DB.put(key, JSON.stringify(state), { expirationTtl: 172800 }); return; }
+  const syntheticMessage = { chat: { id: config.chatId, type: "supergroup", title: config.title || "گروه" }, from: { id: 0, is_bot: true, first_name: "بی‌معرفتی" }, message_id: 0, text: "خودت یک پیام کوتاه و طبیعی برای شروع یک گفت‌وگوی تازه در این گروه بنویس؛ می‌تواند شوخی، سؤال جالب یا یک تیکه دوستانه باشد. به زمان‌بندی یا ربات‌بودنت اشاره نکن و موضوع را از خودت بساز." };
+  try {
+    const answer = await generateAIReply(env, syntheticMessage, config, "auto");
+    if (answer) { await sendText(env, config.chatId, answer); state.sent += 1; console.log("Scheduled spontaneous AI message sent", { chatId: config.chatId, sent: state.sent, target }); }
+  } catch (error) { console.error("Scheduled spontaneous AI message failed", config.chatId, String(error?.message || error)); }
+  state.nextMinute = minute + 45 + Math.floor(Math.random() * 100);
+  await env.DB.put(key, JSON.stringify(state), { expirationTtl: 172800 });
+}
 function isEligibleForAutoParticipation(message) {
   const text = getTelegramMessageText(message);
   if (!text || text.length < 18 || text.length > AI_MAX_INPUT_CHARS) return false;
@@ -3994,6 +4013,8 @@ async function scheduledTask(controller, env) {
     } catch (heartbeatError) {
       console.error("Scheduler heartbeat update failed", config.chatId, heartbeatError);
     }
+
+    if (config.chatId) { try { await runScheduledRandomMessage(env, config, now); } catch (randomError) { console.error("Random AI schedule failed", config.chatId, randomError); } }
 
     if (!config.enabled || !config.chatId || !config.startAt) {
       continue;
