@@ -1,14 +1,14 @@
-# بی‌معرفتی — راهنمای نصب Stage 28
+# بی‌معرفتی | راهنمای نصب و توسعه Stage 34
 
-بات تلگرامی گروه با شخصیت شوخ و طعنه‌آمیز، قابلیت‌های مدیریتی، یادآوری، تولد و مناسبت، حافظهٔ محدود اعضا و پاسخ‌گویی هوشمند.
+بات تلگرامی چندمنظوره برای گروه‌ها با شخصیت هوش مصنوعی قابل‌تنظیم، مشارکت خودجوش هوشمند، ابزارهای مدیریتی، شمارنده، یادآوری، تولد و مناسبت.
 
-> این مخزن عمومی است. هر نصب باید از **توکن تلگرام، شناسهٔ مالک، KV namespace و کلیدهای API خودش** استفاده کند. هیچ‌کدام از اطلاعات نصب شخصی توسعه‌دهنده داخل Stage 28 قرار داده نشده‌اند.
+> این مخزن عمومی است. هر نصب باید از **توکن تلگرام، شناسهٔ مالک، KV namespace و کلیدهای API خودش** استفاده کند. هیچ‌کدام از اطلاعات نصب شخصی توسعه‌دهنده داخل Stage 34 قرار داده نشده‌اند.
 
 ## فایل‌ها و لینک‌ها
 
 - مخزن GitHub: https://github.com/Haj3in/bi-marefati-worker
-- فایل کامل Worker برای کپی‌کردن: [bi-marefati-stage28.mjs](https://github.com/Haj3in/bi-marefati-worker/blob/main/bi-marefati-stage28.mjs)
-- نسخهٔ خام فایل برای انتخاب و کپی مستقیم: [Raw JavaScript](https://raw.githubusercontent.com/Haj3in/bi-marefati-worker/main/bi-marefati-stage28.mjs)
+- فایل کامل Worker برای کپی‌کردن: [bi-marefati-stage28.mjs](https://github.com/Haj3in/bi-marefati-worker/blob/stage34-opportunity-based-smart-participation/bi-marefati-stage28.mjs)
+- نسخهٔ خام فایل برای انتخاب و کپی مستقیم: [Raw JavaScript](https://raw.githubusercontent.com/Haj3in/bi-marefati-worker/stage34-opportunity-based-smart-participation/bi-marefati-stage28.mjs)
 - ساخت ربات تلگرام: https://t.me/BotFather
 - پنل Cloudflare: https://dash.cloudflare.com/
 - مستندات Telegram Bot API: https://core.telegram.org/bots/api
@@ -16,7 +16,7 @@
 - ساخت API Key در OpenRouter: https://openrouter.ai/settings/keys
 - ساخت Gemini API Key در Google AI Studio: https://aistudio.google.com/apikey
 
-## امکانات Stage 28
+## امکانات Stage 34
 
 - پیام شمارندهٔ روزانه و تنظیم زمان ارسال
 - پشتیبانی از چند گروه و تنظیمات مستقل هر گروه
@@ -26,24 +26,30 @@
 - انتخاب مدل از فهرست زندهٔ OpenRouter و Google Gemini و امکان استفاده از ManageIt در صورت داشتن کلید معتبر
 - پنج پروفایل لحن مستقل برای هر گروه: مؤدب، خودمانی، شوخ و پررو، بی‌ادب و رک، بی‌ادب افسارگسیخته؛ با شدت‌های جداگانه برای فحاشی، عامیانه‌گویی، شوخی دوپهلو، کل‌کل و پررویی
 
-### 🧠 هوشمندی مشارکت و ضدتکرار
+### 🧠 هوشمندی مشارکت و ضدتکرار در Stage 34
 
-- **تشخیص پویایی گروه:** تعداد پیام‌های اخیر در بازهٔ سه‌دقیقه‌ای در حافظهٔ موقت Worker سنجیده می‌شود؛ در گروه فعال احتمال ورود کمی بیشتر می‌شود.
-- **زمان مناسب ورود:** اگر بات به‌تازگی پیام داده باشد، برای مدت کوتاهی وارد بحث نمی‌شود تا پشت سر هم پیام نفرستد.
-- **سکوت هوشمند:** برای پیام‌های واضحاً حساس یا بحرانی، مشارکت خودجوش کنار می‌کشد؛ پاسخ مستقیم به منشن و Reply همچنان فعال می‌ماند.
-- **ضدتکرار:** اثرانگشت پاسخ‌های خودجوش و شباهت متنی در حافظهٔ موقت بررسی می‌شود و اثرانگشت پاسخ‌های همان روز نیز در رکورد آماری موجود نگهداری می‌شود؛ متن کامل پاسخ در این بخش ذخیره نمی‌شود.
-- **مصرف KV:** شمارش فعالیت در حافظهٔ موقت Worker انجام می‌شود، نه با نوشتن روی KV برای هر پیام. شمارندهٔ تلاش‌های خودجوش و آمار روزانه در همان کلید روزانه نگهداری می‌شود.
+- **فعالیت چندنفره:** وقتی چند عضو در فاصلهٔ کوتاه در حال گفت‌وگو هستند، احتمال ورود بات بیشتر می‌شود.
+- **تشخیص شوخی و کل‌کل:** رفت‌وبرگشت شوخی بین چند عضو می‌تواند احتمال پاسخ مرتبط را بالا ببرد.
+- **سکوت هوشمند:** پیام‌های جدی، خبری یا نشانه‌های ناراحتی، مشارکت خودجوش را متوقف می‌کنند و یک دورهٔ سکوت کوتاه هم اعمال می‌شود.
+- **جلوگیری از پرحرفی:** بعد از فعالیت خود بات، بر اساس حالت رفتاری گروه مدتی وارد بحث نمی‌شود.
+- **ضدتکرار:** اثرانگشت پاسخ‌های اخیر در حافظهٔ موقت بررسی می‌شود تا پاسخ‌های خیلی شبیه تکرار نشوند.
+- **حریم خصوصی و KV:** سیگنال‌های فعالیت شامل زمان، شناسهٔ فرستنده و نشانه‌های کلی پیام هستند؛ متن کامل مکالمه برای این تشخیص در KV ذخیره نمی‌شود.
 
-نکته: حافظهٔ موقت Worker بین تمام درخواست‌ها یا پس از راه‌اندازی مجدد تضمین‌شده نیست؛ بنابراین تشخیص فعالیت و شباهت زنده بهترین تلاش در هر نمونهٔ فعال Worker است، نه حافظهٔ دائمی بین همهٔ نمونه‌ها.
+حافظهٔ موقت Worker دائمی و مشترک بین تمام نمونه‌ها نیست؛ با جایگزینی یا راه‌اندازی مجدد نمونه ممکن است بخشی از سیگنال‌های اخیر از دست برود. این مسیر برای تحلیل فعالیت گروه، درخواست AI جداگانه‌ای برای هر پیام ایجاد نمی‌کند.
+
 ### 🎲 مشارکت خودجوش و پیام‌های آغازگر
 
-در تنظیمات هر گروه دو رفتار مستقل در تنظیمات **رفتار و تعامل** قابل تنظیم شده‌اند:
+در تنظیمات هر گروه دو رفتار مستقل در بخش **رفتار و تعامل** قابل تنظیم‌اند:
 
-- **احتمال پاسخ خودجوش:** مالک گروه می‌تواند احتمال بررسی و پاسخ به پیام‌های واجد شرایط را روی ۷٪، ۱۵٪ یا ۲۳٪ بگذارد. در درصد بالاتر، دستور مدل نیز کمتر سخت‌گیرانه است تا به شوخی‌ها و بحث‌های مرتبط بیشتر واکنش نشان دهد. برای جلوگیری از ورود بی‌ربط، پیام‌های نامرتبط یا حساس همچنان باید نادیده گرفته شوند.
-- **پیام آغازگر روزانه:** بات می‌تواند خودش و بدون منشن یا Reply، روزانه ۵، ۷ یا ۱۰ پیام کوتاه در زمان‌های پراکنده بین ساعت ۸ تا ۲۳ تهران شروع کند؛ امکان خاموش‌کردن این قابلیت هم وجود دارد. پیام‌ها با AI ساخته می‌شوند؛ اگر سرویس هوش مصنوعی در دسترس نباشد یا مدل پاسخ ندهد، ممکن است تعداد واقعی کمتر از مقدار انتخاب‌شده شود.
-- مشارکت خودجوش روی پیام‌های اعضا و پیام‌های آغازگر زمان‌بندی‌شده دو مسیر جدا هستند؛ تنظیم احتمال فقط روی مسیر اول اثر دارد.
+- **احتمال پاسخ خودجوش:** مالک می‌تواند احتمال پایه را روی ۷٪، ۱۵٪ یا ۲۳٪ قرار دهد. فعالیت چندنفره و رفت‌وبرگشت شوخی می‌توانند احتمال ورود را بیشتر کنند؛ موضوع جدی یا حساس باعث سکوت می‌شود.
+- **سقف محافظتی:** حداکثر ۱۰ تلاش بررسی مشارکت خودجوش برای هر گروه در روز.
+- **هدف روزانه پیام آغازگر:** مالک می‌تواند ۵، ۷ یا ۱۰ فرصت احتمالی در ساعت‌های پراکندهٔ ۰۸ تا ۲۳ تهران انتخاب کند یا قابلیت را خاموش کند.
 
-هر دو گزینه از مسیر `/menu` → **رفتار و تعامل** در دسترس‌اند و تغییرشان فقط در اختیار مالک اصلی بات است.
+عدد پیام آغازگر **سهمیه یا تضمین ارسال نیست**. بات فقط وقتی پیام می‌دهد که گروه اخیراً واقعاً فعال بوده، چند عضو در گفت‌وگو شرکت کرده باشند، مکالمه حدود ۸ دقیقه آرام شده باشد، موضوع جدی فعال نباشد و خود بات هم اخیراً پیام نداده باشد. اگر شرایط مناسب نباشد، نوبت حذف می‌شود و بات برای تکمیل هدف پیام جبرانی نمی‌فرستد.
+
+زمان فرصت‌ها بدون ذخیرهٔ رکورد زمان‌بندی در KV محاسبه می‌شود. مشارکت خودجوش روی پیام‌های اعضا و پیام آغازگر دو مسیر جدا هستند.
+
+هر دو گزینه از مسیر /menu → **رفتار و تعامل** در دسترس‌اند و تغییرشان فقط در اختیار مالک اصلی بات است.
 ### ✨ تعامل زنده در Stage 28
 
 - **واکنش ایموجی:** بات پیام‌های دارای نشانهٔ روشن مثل شوخی، تشکر، تبریک یا تعجب را تشخیص می‌دهد و گاهی با یک واکنش مثل 😂، ❤️، 🎉، 😮 یا 👍 پاسخ می‌دهد. برای جلوگیری از شلوغی، واکنش‌ها احتمالی‌اند، بین آن‌ها مکث وجود دارد و پیام‌های حساس نادیده گرفته می‌شوند. اگر واکنش انتخابی در تنظیمات گروه مجاز نباشد، خطا ثبت و تلاش برای مدتی متوقف می‌شود.
@@ -255,7 +261,7 @@ https://developers.cloudflare.com/workers/configuration/secrets/
 */5 * * * *
 ```
 
-یعنی Worker هر پنج دقیقه اجرا شود. شمارنده و یادآوری‌ها در اولین چرخهٔ بعد از زمان سررسید پردازش می‌شوند و ممکن است حداکثر حدود پنج دقیقه تأخیر داشته باشند. heartbeat داشبورد نیز هر ۱۵ دقیقه ذخیره می‌شود تا نوشتن‌های غیرضروری KV کمتر شود.
+یعنی Worker هر پنج دقیقه اجرا شود. شمارنده و یادآوری‌ها در اولین چرخهٔ بعد از زمان سررسید پردازش می‌شوند و ممکن است حداکثر حدود پنج دقیقه تأخیر داشته باشند. heartbeat داشبورد برای صرفه‌جویی KV هر دو ساعت یک‌بار ذخیره می‌شود؛ خود Cron همچنان هر پنج دقیقه اجرا می‌شود.
 
 Cronهای Cloudflare بر اساس UTC اجرا می‌شوند. در این بات، ساعت دستورهای شمارنده UTC است؛ اما یادآوری‌ها، تولدها و مناسبت‌ها با ساعت تهران پردازش می‌شوند.
 
@@ -289,7 +295,7 @@ Remove-Variable secret
 
 `https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev/health`
 
-باید خروجی JSON با وضعیت `online` و مرحلهٔ `26` ببینی. اگر خطای `Worker configuration incomplete` دیدی، وجود چهار مورد زیر را بررسی کن: `BOT_TOKEN`، `WEBHOOK_SECRET`، `BOT_OWNER_ID` و Binding با نام `DB`.
+باید خروجی JSON با وضعیت online ببینی. اگر خطای `Worker configuration incomplete` دیدی، وجود چهار مورد زیر را بررسی کن: `BOT_TOKEN`، `WEBHOOK_SECRET`، `BOT_OWNER_ID` و Binding با نام `DB`.
 
 ---
 
@@ -363,7 +369,7 @@ Stage 28 آرشیو کامل پیام‌های گروه نمی‌سازد و م�
 
 رایگان‌بودن Cloudflare یا ارائه‌دهندهٔ AI به معنی بی‌نهایت‌بودن ظرفیت نیست.
 
-در زمان نگارش این راهنما، Workers KV در پلن Free سقف‌های روزانه دارد: ۱۰۰٬۰۰۰ خواندن، ۱٬۰۰۰ نوشتن، ۱٬۰۰۰ حذف و ۱٬۰۰۰ درخواست List در روز. پس از عبور از سقف یک نوع عملیات، عملیات بعدی همان نوع تا زمان بازنشانی سهمیه ممکن است با خطا روبه‌رو شوند. با Cron پنج‌دقیقه‌ای Stage 28 تقریباً ۲۸۸ درخواست List زمان‌بندی در روز انجام می‌دهد؛ در نتیجه برای سایر درخواست‌های List هم ظرفیت باقی می‌ماند. سهمیه‌ها و قیمت‌ها را پیش از استفادهٔ عمومی بررسی کن.
+سهمیه‌های Cloudflare ممکن است با تغییر پلن یا سیاست سرویس تغییر کنند؛ عددهای جاری را از مستندات رسمی زیر بررسی کن. پس از عبور از سقف یک نوع عملیات، درخواست‌های بعدی همان نوع ممکن است با خطا روبه‌رو شوند. با Cron پنج‌دقیقه‌ای Stage 28 تقریباً ۲۸۸ درخواست List زمان‌بندی در روز انجام می‌دهد؛ در نتیجه برای سایر درخواست‌های List هم ظرفیت باقی می‌ماند. سهمیه‌ها و قیمت‌ها را پیش از استفادهٔ عمومی بررسی کن.
 
 Stage 28 نوشتن اطلاعات عضو را فقط هنگام شناسایی عضو جدید، تغییر مشخصات یا پاک‌سازی یک‌بارهٔ شمارنده‌های قدیمی انجام می‌دهد؛ اما سایر بخش‌ها مثل تنظیمات گروه، درخواست‌های AI، یادآوری‌ها و زمان‌بندی همچنان از KV استفاده می‌کنند. در مسیر ثبت اعضا، هر پیام معمولی در گروه متصل معمولاً دست‌کم دو خواندن KV دارد: بررسی اتصال گروه و خواندن فهرست اعضا؛ قابلیت‌های دیگر ممکن است خواندن‌های بیشتری ایجاد کنند. بنابراین این نسخه مصرف KV را کم می‌کند، اما آن را صفر یا نامحدود نمی‌کند.
 
@@ -410,3 +416,122 @@ Stage 28 نوشتن اطلاعات عضو را فقط هنگام شناسایی 
 ## نکتهٔ پایانی
 
 این پروژه یک ابزار مستقل و جامعه‌محور است و وابستگی رسمی به Telegram، Cloudflare، OpenRouter یا ManageIt ندارد. برای نصب عمومی، حتماً از Bot Token، شناسه مالک، KV namespace و کلیدهای API مخصوص خودت استفاده کن و ابتدا در یک گروه آزمایشی تست بگیر.
+
+
+---
+
+# English
+
+## What is Bi-Marefati?
+
+**Bi-Marefati** is a multi-purpose Telegram group bot combining group utilities, reminders and events, a daily counter, and a configurable AI personality. It can reply to mentions and replies, and may join group conversations when its participation is likely to be useful.
+
+The goal is not to make a bot that talks all the time. Bi-Marefati aims to understand the room, follow the selected tone, avoid repetition, and stay quiet when the conversation calls for it.
+
+## Features — Stage 34
+
+### Smart spontaneous participation
+
+- Multi-member activity can increase the chance of a relevant bot response.
+- Back-and-forth humor between multiple members can make the bot more likely to join the banter.
+- Serious, news-like, or distress-related signals suppress spontaneous replies for a cooldown period.
+- A post-reply cooldown helps prevent the bot from dominating the conversation.
+- Configurable base probability: 7%, 15%, or 23%.
+- A safety cap of 10 spontaneous-participation attempts per group per day.
+
+The activity tracker uses short-lived signals such as timestamps, sender IDs, and broad message cues. Full conversation text is not stored in KV for this feature. Worker memory is temporary and may be lost when an isolate is restarted or replaced.
+
+### Conversation starters are opportunities, not quotas
+
+The owner can configure 5, 7, or 10 possible daily starter opportunities, or turn the feature off. These are not guaranteed message counts.
+
+At scattered times between 08:00 and 23:00 Tehran time, the bot checks for a natural opening: recent multi-member activity, a conversation that has slowed for roughly eight minutes, no active serious topic, and no recent bot message. Unsuitable opportunities are skipped; the bot does not send catch-up messages to fill a quota. Opportunity times do not require a persistent KV schedule record.
+
+### Five independent group tone profiles
+
+| Profile | Style |
+|---|---|
+| 1. Polite | Respectful, calm, light humor |
+| 2. Casual | Friendly and conversational, mild teasing |
+| 3. Playful | Witty, cheeky, and banter-oriented |
+| 4. Blunt | Direct language and stronger friendly banter |
+| 5. Unfiltered | Adult, outspoken humor adapted to the group |
+
+Each profile controls profanity, slang, suggestive humor, roasting, and sass on a 0–5 scale. A higher setting does not force the bot to use that style in every response.
+
+### Other capabilities
+
+- Direct AI replies to mentions and replies to the bot.
+- Emoji reactions to selected messages, subject to Telegram permissions.
+- Quiet, Balanced, and Social behavior modes.
+- OpenRouter, Google Gemini, and ManageIt provider integrations.
+- Model selection from the bot menu where supported.
+- Daily counter, reminders, birthdays, and group events.
+- Multi-group configuration, interactive menu, and status dashboard.
+- Owner-controlled managers, permanent nicknames, and limited member notes.
+- Economy KV mode, caching, token budgets, and a lowest-cost preset.
+
+New groups default to Economy mode. It reduces unnecessary reads and writes but does not eliminate KV. Some analytics are held in temporary Worker memory and may reset after a restart.
+
+## Installation
+
+1. Create a Telegram bot with BotFather.
+2. Create a Cloudflare Worker.
+3. Copy the [Stage 34 Worker source](https://raw.githubusercontent.com/Haj3in/bi-marefati-worker/stage34-opportunity-based-smart-participation/bi-marefati-stage28.mjs) into the Worker and deploy.
+4. Create a Cloudflare KV namespace and bind it with the exact variable name **DB**.
+5. Add required settings under **Variables and Secrets**: BOT_TOKEN (Secret), WEBHOOK_SECRET (Secret), BOT_OWNER_ID (numeric Telegram owner ID), and at least one optional AI provider Secret: OPENROUTER_API_KEY, GEMINI_API_KEY, or MANAGEIT_API_KEY.
+6. Add the Cron Trigger expression:
+
+§§§text
+*/5 * * * *
+§§§
+
+7. Configure the Telegram webhook from PowerShell:
+
+§§§powershell
+$workerUrl = "https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev"
+$secret = Read-Host "WEBHOOK_SECRET"
+Invoke-RestMethod -Method Post -Uri "$workerUrl/setup" -Headers @{ Authorization = "Bearer $secret" }
+Remove-Variable secret
+§§§
+
+8. Add the bot to your group as an Administrator, ask a human administrator to send /bind, then use /menu.
+
+For AI replies, add at least one provider API key. Select the provider and model from the Behavior & Interaction menu. Use /aitest to test the connection.
+
+## Commands
+
+| Command | Purpose |
+|---|---|
+| /menu | Main menu and settings |
+| /bind | Bind the group |
+| /status | Counter status |
+| /setstart YYYY-MM-DD HH:MM | Set counter start time in UTC |
+| /settime HH:MM | Set daily delivery time in UTC |
+| /setmessage text | Change daily message text |
+| /pause | Pause the counter |
+| /resume | Resume the counter |
+| /reset | Reset the counter |
+| /aitest | Test configured AI providers |
+
+To set a nickname, reply to a member's message with /nickname followed by the nickname.
+
+## Privacy and cost
+
+The project does not create a permanent archive of every group message. Relevant message content and context may be sent to the selected AI provider when an AI reply is requested. Member IDs, basic profile details, nicknames, owner-created notes, group settings, and persistent feature data may be stored in KV.
+
+In Economy mode, AI analytics are kept in temporary Worker memory and may reset after a restart. Stage 34 activity detection uses short-lived in-memory signals; full conversation text is not stored in KV for this feature. AI request retention is governed by the selected provider's policies.
+
+No free service is unlimited. Cloudflare quotas depend on the current plan; AI limits and costs depend on the selected model and provider. Economy mode reduces unnecessary KV operations but does not eliminate KV. Check the current Cloudflare Workers and KV limits and provider pricing before deployment.
+
+## Contributing and license
+
+Bug reports, suggestions, and pull requests are welcome. Please remove secrets and personal data from logs. Explain the possible KV, AI, and Cron cost impact of changes, and run syntax checks before submitting a PR.
+
+Released under the **MIT License**. See LICENSE.
+
+<div align="center">
+
+**Built for better group conversations — not more noise.**
+
+</div>
