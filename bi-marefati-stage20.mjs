@@ -519,6 +519,7 @@ const MANAGEIT_MODELS_URL = "https://ai.manageit.dev/api/v1/models";
 const MANAGEIT_MODEL_CACHE_KEY = "manageit:free-model-catalog:v1";
 const MANAGEIT_MODEL_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const MANAGEIT_MODEL_CACHE_TTL_SECONDS = 24 * 60 * 60;
+const MANAGEIT_MODEL_PAGE_SIZE = 8;
 const MANAGEIT_DEFAULT_MODEL = "manageit/auto:free";
 const PROVIDER_FALLBACK_DELAY_MS = 2200;
 const OPENROUTER_REQUEST_TIMEOUT_MS = 14000;
@@ -775,7 +776,7 @@ function normalizeManageItModels(apiModels) {
       creator: rawCreator || creatorLabelFromModelId(id.replace(/^manageit\//, "")),
       note: String(model?.description || model?.context_length || "").slice(0, 180)
     });
-    if (result.length >= 300) break;
+    if (result.length >= 500) break;
   }
   return result;
 }
@@ -842,13 +843,20 @@ async function getManageItModelCatalog(env, forceRefresh = false) {
   }
 }
 
-function manageItModelPickerKeyboard(config, models = MANAGEIT_MODELS) {
+function manageItModelPickerKeyboard(config, models = MANAGEIT_MODELS, page = 0) {
   const safeModels = Array.isArray(models) && models.length ? models : MANAGEIT_MODELS;
+  const safePage = Math.max(0, Math.min(page, Math.ceil(safeModels.length / MANAGEIT_MODEL_PAGE_SIZE) - 1));
+  const start = safePage * MANAGEIT_MODEL_PAGE_SIZE;
+  const pageItems = safeModels.slice(start, start + MANAGEIT_MODEL_PAGE_SIZE);
   const activeId = config.manageItModel || MANAGEIT_DEFAULT_MODEL;
-  const rows = safeModels.map((item, index) => [{
+  const rows = pageItems.map((item, offset) => [{
     text: `${item.id === activeId ? "✅ " : ""}${compactModelName(item.name, 28)} · ${compactModelName(item.creator, 18)}`,
-    callback_data: `bm:mi_model:${index}`
+    callback_data: `bm:mi_model:${start + offset}`
   }]);
+  const nav = [];
+  if (safePage > 0) nav.push({ text: "◀️ قبلی", callback_data: `bm:mi_models_page:${safePage - 1}` });
+  if (start + MANAGEIT_MODEL_PAGE_SIZE < safeModels.length) nav.push({ text: "بعدی ▶️", callback_data: `bm:mi_models_page:${safePage + 1}` });
+  if (nav.length) rows.push(nav);
   rows.push([{ text: "🔄 بروزرسانی فهرست مدل‌ها", callback_data: "bm:ai_models_refresh" }]);
   rows.push([{ text: "⬅️ بازگشت به ارائه‌دهنده‌ها", callback_data: "bm:ai_provider" }]);
   return { inline_keyboard: rows };
@@ -3669,9 +3677,11 @@ async function handleCallback(env, query) {
 
   if (action === "ai_models" || action.startsWith("ai_models_page:")) {
     if (config.aiProvider === "manageit") {
+      const page = action.startsWith("mi_models_page:") ? Math.max(0, Number(action.split(":")[1]) || 0) : 0;
       await answerCallback(env, query);
       const catalog = await getManageItModelCatalog(env, false);
-      await editCallbackMessage(env, query, manageItModelPickerText(config, catalog), manageItModelPickerKeyboard(config, catalog.models));
+      const safePage = Math.min(page, Math.max(0, Math.ceil((catalog.models.length || 1) / MANAGEIT_MODEL_PAGE_SIZE) - 1));
+      await editCallbackMessage(env, query, manageItModelPickerText(config, catalog), manageItModelPickerKeyboard(config, catalog.models, safePage));
       return;
     }
     const page = action.startsWith("ai_models_page:") ? Math.max(0, Number(action.split(":")[1]) || 0) : 0;
