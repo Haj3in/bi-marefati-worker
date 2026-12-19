@@ -1313,7 +1313,7 @@ function normalizeGeminiModels(apiModels) {
   const models = [];
   for (const item of Array.isArray(apiModels) ? apiModels : []) {
     const rawName = String(item?.name || item?.id || "").trim();
-    const id = rawName.replace(/^models\\//, "");
+    const id = rawName.replace(/^models\//, "");
     const methods = Array.isArray(item?.supportedGenerationMethods) ? item.supportedGenerationMethods : [];
     if (!id || excluded.test(id) || !methods.includes("generateContent") || seen.has(id)) continue;
     seen.add(id);
@@ -1379,7 +1379,7 @@ function geminiModelPickerText(config, catalog = {}) {
   if (catalog.stale) lines.push("⚠️ دریافت زنده ناموفق بود؛ فهرست کش‌شده یا مدل‌های پشتیبان نمایش داده شده‌اند.");
   if (catalog.refreshThrottled) lines.push("بروزرسانی خیلی نزدیک به درخواست قبلی بود؛ فهرست فعلی حفظ شد.");
   lines.push("", "فهرست از API رسمی گوگل دریافت می‌شود و فقط مدل‌های سازگار با generateContent نمایش داده می‌شوند.");
-  return lines.join("\\n");
+  return lines.join("\n");
 }
 async function requestGemini(env, messages, selectedModel, mode) {
   if (!env.GEMINI_API_KEY) throw new Error("GEMINI_API_KEY secret is not configured");
@@ -3869,7 +3869,7 @@ async function handleCallback(env, query) {
     return;
   }
 
-  if (action === "ai_models" || action.startsWith("ai_models_page:") || action.startsWith("mi_models_page:") || action.startsWith("mi_models_paid_page:")) {
+  if (action === "ai_models" || action.startsWith("ai_models_page:") || action.startsWith("gem_models_page:") || action.startsWith("mi_models_page:") || action.startsWith("mi_models_paid_page:")) {
     if (config.aiProvider === "gemini") {
       const page = action.startsWith("gem_models_page:") ? Math.max(0, Number(action.split(":")[1]) || 0) : 0;
       await answerCallback(env, query);
