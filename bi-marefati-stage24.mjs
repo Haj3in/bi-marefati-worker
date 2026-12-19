@@ -3292,20 +3292,28 @@ async function handleCallback(env, query) {
         : "🟢 فعال";
     const nextCounter = nextCounterRunAt(config, now);
 
-    const primaryProvider = config.aiProvider === "manageit" ? "manageit" : "openrouter";
+    const primaryProvider = ["openrouter", "manageit", "gemini"].includes(config.aiProvider)
+      ? config.aiProvider
+      : "openrouter";
     const primaryKeyReady = primaryProvider === "manageit"
       ? Boolean(env.MANAGEIT_API_KEY)
-      : Boolean(env.OPENROUTER_API_KEY);
-    const secondaryKeyReady = primaryProvider === "manageit"
-      ? Boolean(env.OPENROUTER_API_KEY)
-      : Boolean(env.MANAGEIT_API_KEY);
-    const anyAiKeyReady = primaryKeyReady || secondaryKeyReady;
+      : primaryProvider === "gemini"
+        ? Boolean(env.GEMINI_API_KEY)
+        : Boolean(env.OPENROUTER_API_KEY);
+    const fallbackKeyReady = primaryProvider === "manageit"
+      ? Boolean(env.OPENROUTER_API_KEY || env.GEMINI_API_KEY)
+      : primaryProvider === "gemini"
+        ? Boolean(env.OPENROUTER_API_KEY || env.MANAGEIT_API_KEY)
+        : Boolean(env.MANAGEIT_API_KEY || env.GEMINI_API_KEY);
+    const anyAiKeyReady = primaryKeyReady || fallbackKeyReady;
     const interactionMaster = config.interactionEnabled !== false;
     const directEnabled = interactionMaster && config.callResponseEnabled !== false;
     const autoEnabled = interactionMaster && config.autoParticipationEnabled === true;
     const model = primaryProvider === "manageit"
       ? (config.manageItModel || MANAGEIT_DEFAULT_MODEL)
-      : (config.openRouterModel || config.aiModel || OPENROUTER_DEFAULT_MODEL);
+      : primaryProvider === "gemini"
+        ? (config.geminiModel || GEMINI_DEFAULT_MODEL)
+        : (config.openRouterModel || config.aiModel || OPENROUTER_DEFAULT_MODEL);
 
     const pendingReminders = reminders
       .filter((item) => item && (item.status === "pending" || item.status === "sending"))
@@ -3327,7 +3335,7 @@ async function handleCallback(env, query) {
       "<b>⚙️ موتور زمان‌بندی</b>",
       `وضعیت: ${schedulerStatus}`,
       `آخرین شروع چرخه: ${dashboardTime(heartbeat)}`,
-      "برنامه مورد انتظار: هر دقیقه (Cron Trigger: <code>* * * * *</code>)",
+      "برنامه مورد انتظار: هر پنج دقیقه (Cron Trigger: <code>*/5 * * * *</code>)",
       "",
       "<b>⏱ شمارنده روزانه</b>",
       `وضعیت: ${counterStatus}`,
@@ -3361,7 +3369,7 @@ async function handleCallback(env, query) {
     ];
 
     if (heartbeatAgeMinutes === null || heartbeatAgeMinutes > 20) {
-      lines.push("", "⚠️ اگر انتظار اجرای زمان‌بندی داری ولی چرخه اخیر ثبت نشده، Cron Trigger در Cloudflare را بررسی کن و مطمئن شو مقدار آن <code>* * * * *</code> است.");
+      lines.push("", "⚠️ اگر انتظار اجرای زمان‌بندی داری ولی چرخه اخیر ثبت نشده، Cron Trigger در Cloudflare را بررسی کن و مطمئن شو مقدار آن <code>*/5 * * * *</code> است.");
     }
 
     await editCallbackMessage(env, query, lines.join("\n"), {
@@ -3478,7 +3486,7 @@ async function handleCallback(env, query) {
     return;
   }
 
-  if (action.startsWith("mi_model:"))
+  if (action.startsWith("mi_model:")) {
     if (!isBotOwner(query.from.id, env)) {
       await answerCallback(env, query, "فقط ادمین گروه اجازه تغییر مدل را دارد.");
       return;
@@ -3974,7 +3982,7 @@ export default {
       return Response.json({
         status: "online",
         bot: "bi-marefati",
-        stage: 23,
+        stage: 24,
         ownerAccessControl: true,
         perMemberMemory: true,
         ownerNicknameManagement: true,
@@ -4006,7 +4014,7 @@ export default {
         openRouterModelFallbacks: OPENROUTER_MAX_MODEL_FALLBACKS,
         providerFallbackDelayMs: PROVIDER_FALLBACK_DELAY_MS,
         aiModelSelection: true,
-        aiModelCatalog: "OpenRouter live API with KV cache",
+        aiModelCatalog: "OpenRouter and Google Gemini live model APIs with KV cache",
         autoParticipation: true,
         autoParticipationDefault: true,
         autoParticipationChance: AI_AUTO_REPLY_CHANCE,
