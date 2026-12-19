@@ -2417,9 +2417,9 @@ async function canSetNickname(env, config, userId) {
   return isAdmin(env, config.chatId, userId);
 }
 
-async function resolveNicknameTarget(env, chatId, message) {
+async function resolveNicknameTarget(env, chatId, message, targetUser = null) {
   const members = (await env.DB.get(statsMembersKey(chatId), "json")) || {};
-  const user = message.reply_to_message?.from || null;
+  const user = targetUser || message.reply_to_message?.from || null;
   if (!user?.id || user.is_bot) return null;
   const userId = String(user.id);
   const existing = members[userId] || {};
@@ -2449,21 +2449,59 @@ async function handleNicknameCommand(env, config, message, args) {
         : "⛔ در حال حاضر فقط مالک بات و مدیران گروه می‌توانند لقب ثبت کنند.");
     return true;
   }
-  const replyUser = message.reply_to_message?.from;
-  const nickname = String(args || "").trim();
-  if (!replyUser || replyUser.is_bot || !nickname) {
-    await sendText(env, message.chat.id,
-      "برای ثبت لقب، روی پیام همان عضو Reply کن و بنویس: <code>/nickname لقب</code>");
-    return true;
+  let target = null;
+  let nickname = String(args || "").trim();
+  const replyUser = message.reply_to_message?.from || null;
+
+  if (replyUser) {
+    target = await resolveNicknameTarget(env, message.chat.id, message);
+  } else {
+    const parts = nickname.match(/^(\\S+)(?:\\s+([\\s\\S]+))?$/);
+    const targetToken = parts?.[1] || "";
+    nickname = (parts?.[2] || "").trim();
+
+    if (/^\\d{5,15}$/.test(targetToken)) {
+      try {
+        const member = await telegram(env, "getChatMember", {
+          chat_id: message.chat.id,
+          user_id: Number(targetToken)
+        });
+        if (["left", "kicked"].includes(member.status) || !member.user?.id) {
+          await sendText(env, message.chat.id, "این شناسه متعلق به عضو فعلی گروه نیست.");
+          return true;
+        }
+        target = await resolveNicknameTarget(env, message.chat.id, message, member.user);
+      } catch (error) {
+        await sendText(env, message.chat.id, "نتوانستم این شناسه را در گروه پیدا یا تأیید کنم.");
+        return true;
+      }
+    } else if (/^@[A-Za-z0-9_]{3,}$/.test(targetToken)) {
+      const known = await findKnownMemberByUsername(env, message.chat.id, targetToken.slice(1));
+      if (known) {
+        target = await resolveNicknameTarget(env, message.chat.id, message, {
+          id: known.userId,
+          first_name: known.firstName || known.displayName || "عضو",
+          last_name: known.lastName || "",
+          username: known.username || targetToken.slice(1),
+          is_bot: false
+        });
+      } else {
+        await sendText(env, message.chat.id, "این یوزرنیم هنوز در فهرست اعضای شناخته‌شده بات نیست؛ عضو باید قبلاً در گروه پیام داده باشد. یا از روش Reply استفاده کن.");
+        return true;
+      }
+    } else {
+      await sendText(env, message.chat.id,
+        "روش‌ها: Reply به پیام عضو و <code>/nickname لقب</code>، یا <code>/nickname @username لقب</code>، یا <code>/nickname 123456789 لقب</code>");
+      return true;
+    }
   }
+
   if (!nickname || nickname.length > 80) {
     await sendText(env, message.chat.id, "لقب باید بین ۱ تا ۸۰ نویسه باشد.");
     return true;
   }
-  const target = await resolveNicknameTarget(env, message.chat.id, message);
   if (!target) {
-    await sendText(env, message.chat.id,
-      "نتوانستم عضو موردنظر را از پیام ریپلای‌شده تشخیص بدهم. روی پیام خودش Reply کن.");
+    await sendText(env, message.chat.id, "نتوانستم عضو موردنظر را تشخیص بدهم. یوزرنیم باید قبلاً در گروه شناسایی شده باشد؛ روش Reply هم همیشه در دسترس است.");
     return true;
   }
   const memory = await getMemberMemory(env, message.chat.id, target.userId);
@@ -2767,7 +2805,7 @@ function helpMessage() {
     "",
     "<b>دستورهای هوش مصنوعی و حافظه اعضا</b>",
     "/aitest - تست مستقل اتصال OpenRouter و ManageIt (مدیر گروه/مدیر بات)",
-    "برای ثبت لقب: روی پیام عضو Reply کن و بنویس /nickname لقب",
+    "ثبت لقب: Reply و /nickname لقب، یا /nickname @username لقب، یا /nickname 123456789 لقب.",
     "اجازه ثبت لقب از تنظیمات تعیین می‌شود: فقط مدیران گروه یا همه اعضا؛ مستقل از مدیران اختصاصی بات.",
     "/forgetmember @username - پاک‌کردن لقب و تمام یادداشت‌های ذخیره‌شدهٔ عضو (فقط مالک بات)",
     "ثبت یادداشت در حافظه فقط با دستور صریح /remember انجام می‌شود: روی پیام بات Reply کن و بنویس /remember @username توضیح. این قابلیت فقط برای مالک بات است.",
