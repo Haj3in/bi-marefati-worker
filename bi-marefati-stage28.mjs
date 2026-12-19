@@ -542,9 +542,9 @@ const PROVIDER_FALLBACK_DELAY_MS = 2200;
 const OPENROUTER_REQUEST_TIMEOUT_MS = 14000;
 const MANAGEIT_REQUEST_TIMEOUT_MS = 12000;
 const OPENROUTER_MAX_MODEL_FALLBACKS = 1;
-const OPENROUTER_CALLED_MAX_TOKENS = 240;
+const OPENROUTER_CALLED_MAX_TOKENS = 512;
 const OPENROUTER_AUTO_MAX_TOKENS = 128;
-const NEMOTRON_REASONING_BUDGET = 48;
+const NEMOTRON_REASONING_BUDGET = 96;
 const MANAGEIT_MODELS = [
   { id: "manageit/auto:free", name: "Auto Router", creator: "ManageIt", note: "انتخاب خودکار مدل رایگان" },
   { id: "manageit/lfm-3-1.7b:free", name: "LFM3 1.7B", creator: "Liquid AI", note: "مدل سبک؛ کیفیت فارسی نیازمند آزمایش" },
@@ -573,7 +573,7 @@ const AI_BEHAVIOR_MODES = {
   social: { label: "🗣 اجتماعی", chanceMultiplier: 1.25, reactionMultiplier: 1.35, silenceMs: 65000 },
   quiet: { label: "🤫 کم‌حرف", chanceMultiplier: 0.7, reactionMultiplier: 0.65, silenceMs: 240000 }
 };
-const AI_MAX_INPUT_CHARS = 900;
+const AI_MAX_INPUT_CHARS = 1400;
 const AI_MAX_OUTPUT_CHARS = 1200;
 const AI_NO_REPLY_TOKEN = "[[NO_REPLY]]";
 const AI_CONNECTION_ERROR_TEXT = "الان اتصال هوش مصنوعی‌ام جواب نمی‌ده؛ یکم بعد دوباره صدام کن. این یکی رو دیگه با جواب الکی ماست‌مالی نمی‌کنم. 😶";
@@ -1071,9 +1071,10 @@ function telegramUserLabel(user) {
 }
 
 function buildAIUserMessage(message, mode = "called", modeChance = AI_AUTO_DEFAULT_REPLY_CHANCE, config = {}) {
-  const currentText = getTelegramMessageText(message).slice(0, AI_MAX_INPUT_CHARS);
+  const inputLimit = mode === "auto" ? 900 : AI_MAX_INPUT_CHARS;
+  const currentText = getTelegramMessageText(message).slice(0, inputLimit);
   const repliedMessage = message.reply_to_message;
-  const repliedText = getTelegramMessageText(repliedMessage).slice(0, AI_MAX_INPUT_CHARS);
+  const repliedText = getTelegramMessageText(repliedMessage).slice(0, inputLimit);
   const sections = [];
   const ownBotReply = Boolean(
     repliedMessage?.from?.is_bot &&
@@ -1104,7 +1105,7 @@ function buildAIUserMessage(message, mode = "called", modeChance = AI_AUTO_DEFAU
     sections.push("نوع نوبت: کاربر مستقیماً با منشن یا Reply تو را صدا زده؛ متناسب با متنش جواب بده.");
   }
 
-  return sections.join("\n\n").slice(0, AI_MAX_INPUT_CHARS * 2 + 500);
+  return sections.join("\n\n").slice(0, mode === "auto" ? 2300 : 3300);
 }
 
 function escapeTelegramHtml(value) {
@@ -1135,7 +1136,9 @@ function buildAISystemPrompt(config = {}) {
     "صداقت و ایمنی:",
     "فقط متن فعلی و پیام Reply را در اختیار داری؛ تاریخچه گروه یا خاطره ساختگی ادعا نکن. نفرت‌پراکنی هویتی، تهدید واقعی، تشویق به آسیب و افشای اطلاعات خصوصی ممنوع است.",
     "قالب پاسخ:",
-    "پیش‌فرض یک جمله و معمولاً حداکثر دو جمله. سؤال پیچیده را کامل جواب بده، اما مقدمه و جمع‌بندی بی‌دلیل نیاور. فقط متن نهایی را برگردان.",
+    "پاسخ را متناسب با پیچیدگی درخواست کامل کن؛ سؤال فنی یا چندبخشی را بیش‌ازحد تلگرافی نکن و مراحل ضروری را جا نینداز.",
+    "در گفت‌وگوی عادی کوتاه و طبیعی بمان؛ از تکرار، توضیح بدیهیات و قطع‌کردن پاسخ در میانهٔ جمله پرهیز کن. اگر پاسخ بلند لازم است، ساختار روشن و فشرده بده.",
+    "پیش‌فرض یک یا دو جمله است، نه محدودیت اجباری. فقط متن نهایی را برگردان.",
     "پروفایل لحن گروه:",
     aiToneProfileInstruction(config)
   ].join("\n");
@@ -1286,7 +1289,7 @@ function openRouterReasoningOptions(modelId, catalogModels = []) {
 
   // Respect model metadata when OpenRouter exposes supported reasoning controls.
   if (metadata?.supports_max_tokens === true) {
-    bodyOptions.reasoning = { max_tokens: 48 };
+    bodyOptions.reasoning = { max_tokens: 96 };
   } else if (Array.isArray(metadata?.supported_efforts) && metadata.supported_efforts.includes("low")) {
     bodyOptions.reasoning = { effort: "low" };
   }
@@ -1404,7 +1407,7 @@ async function requestManageIt(env, messages, selectedModel, mode) {
       model,
       messages,
       temperature: mode === "auto" ? 0.9 : 0.85,
-      max_tokens: mode === "auto" ? 96 : 160,
+      max_tokens: mode === "auto" ? 128 : 256,
       stream: false
     },
     "ManageIt",
@@ -1430,7 +1433,7 @@ async function requestGemini(env, messages, selectedModel, mode) {
     {
       model,
       messages,
-      max_tokens: mode === "auto" ? 128 : 224,
+      max_tokens: mode === "auto" ? 128 : 450,
       stream: false
     },
     "Google Gemini (" + model + ")",
@@ -1631,14 +1634,14 @@ async function generateAIReply(env, message, config, mode = "called") {
       ? "اجازه محدود لقب خودجوش: برای این نوبت فقط در صورت تناسب واقعی، می‌توانی یک لقب موقتی برای گوینده پیام فعلی (یا نویسنده پیام Reply شده) بسازی. این اجازه به معنی اجبار نیست؛ اگر طبیعی نیست استفاده نکن. این لقب نباید ذخیره شود."
       : "در این نوبت اجازه ساخت لقب خودجوش نداری؛ از لقب‌سازی صرف‌نظر کن و فقط از لقب دائمی ثبت‌شده در حافظه، اگر وجود دارد، استفاده کن.";
   const messageContext = buildAIUserMessage(message, mode, config.autoParticipationChance, config)
-    .slice(0, AI_MAX_INPUT_CHARS * 2 + 250);
+    .slice(0, mode === "auto" ? 2050 : 3050);
   const memoryBudget = config.kvMode === "economy" ? 240 : 800;
   const boundedMemoryContext = String(memoryContext || "").slice(0, memoryBudget);
   // Hard ceiling applies after member notes and nickname instructions are included.
   const userContent = [messageContext, nicknameContext, boundedMemoryContext]
     .filter(Boolean)
     .join("\n\n")
-    .slice(0, AI_MAX_INPUT_CHARS * 2 + 1100);
+    .slice(0, mode === "auto" ? 2900 : 3900);
   const messages = [
     { role: "system", content: buildAISystemPrompt(config) },
     { role: "user", content: userContent }
