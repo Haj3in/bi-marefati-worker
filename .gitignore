@@ -1,0 +1,8 @@
+# Local environment files: never commit API keys or bot tokens
+.env
+.env.*
+!.env.example
+.dev.vars*
+.wrangler/
+node_modules/
+.DS_Store
