@@ -528,9 +528,14 @@ const MANAGEIT_MODEL_PAGE_SIZE = 8;
 const MANAGEIT_DEFAULT_MODEL = "manageit/auto:free";
 const GEMINI_GENERATE_CONTENT_BASE = "https://generativelanguage.googleapis.com/v1beta/models/";
 const GEMINI_DEFAULT_MODEL = "gemini-3.5-flash-lite";
-const GEMINI_MODELS = [
-  { id: "gemini-3.5-flash-lite", name: "Gemini 3.5 Flash-Lite", note: "سبک‌تر و اقتصادی‌تر؛ گزینه پیش‌فرض" },
-  { id: "gemini-3.8-flash", name: "Gemini 3.8 Flash", note: "توانمندتر برای پاسخ‌های پیچیده‌تر" }
+const GEMINI_MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100";
+const GEMINI_MODEL_CACHE_KEY = "gemini:model-catalog:v1";
+const GEMINI_MODEL_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const GEMINI_MODEL_CACHE_TTL_SECONDS = 24 * 60 * 60;
+const GEMINI_MODEL_PAGE_SIZE = 8;
+const GEMINI_FALLBACK_MODELS = [
+  { id: "gemini-3.5-flash-lite", name: "Gemini 3.5 Flash-Lite", creator: "Google", note: "سبک و اقتصادی" },
+  { id: "gemini-3.8-flash", name: "Gemini 3.8 Flash", creator: "Google", note: "توانمندتر برای پاسخ‌های پیچیده‌تر" }
 ];
 const PROVIDER_FALLBACK_DELAY_MS = 2200;
 const OPENROUTER_REQUEST_TIMEOUT_MS = 14000;
@@ -1302,9 +1307,83 @@ async function requestOpenRouter(env, messages, selectedModel, mode) {
   throw new Error(`OpenRouter exhausted ${attemptedModels.length} free model attempt(s): ${failures.join(" | ")}`.slice(0, 1500));
 }
 
+function normalizeGeminiModels(apiModels) {
+  const seen = new Set();
+  const excluded = /(embedding|aqa|imagen|veo|tts|live|robotics|computer-use)/i;
+  const models = [];
+  for (const item of Array.isArray(apiModels) ? apiModels : []) {
+    const rawName = String(item?.name || item?.id || "").trim();
+    const id = rawName.replace(/^models\\//, "");
+    const methods = Array.isArray(item?.supportedGenerationMethods) ? item.supportedGenerationMethods : [];
+    if (!id || excluded.test(id) || !methods.includes("generateContent") || seen.has(id)) continue;
+    seen.add(id);
+    models.push({ id, name: String(item?.displayName || id), creator: "Google", note: String(item?.description || "").slice(0, 160) });
+  }
+  models.sort((a, b) => { const rank = (id) => /flash-lite/i.test(id) ? 0 : /flash/i.test(id) ? 1 : /pro/i.test(id) ? 2 : 3; return rank(a.id) - rank(b.id) || a.name.localeCompare(b.name); });
+  if (!models.some((item) => item.id === GEMINI_DEFAULT_MODEL)) models.unshift(GEMINI_FALLBACK_MODELS[0]);
+  return models;
+}
+
+async function getGeminiModelCatalog(env, forceRefresh = false) {
+  let cached = null;
+  try { cached = await env.DB.get(GEMINI_MODEL_CACHE_KEY, "json"); } catch (error) { console.error("Gemini model cache read failed:", error); }
+  const age = cached?.fetchedAt ? Date.now() - Number(cached.fetchedAt) : Infinity;
+  if (!forceRefresh && Array.isArray(cached?.models) && cached.models.length && age < GEMINI_MODEL_CACHE_TTL_MS) return { ...cached, stale: false, fromCache: true };
+  if (forceRefresh && Array.isArray(cached?.models) && cached.models.length && age < 30000) return { ...cached, stale: false, fromCache: true, refreshThrottled: true };
+  if (!env.GEMINI_API_KEY) { const fallback = cached?.models?.length ? cached.models : GEMINI_FALLBACK_MODELS; return { fetchedAt: cached?.fetchedAt || null, models: fallback, stale: true, fromCache: Boolean(cached?.models?.length), refreshError: "GEMINI_API_KEY is not configured" }; }
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 12000);
+  try {
+    let url = GEMINI_MODELS_URL;
+    const all = [];
+    for (let page = 0; page < 5 && url; page++) {
+      const response = await fetch(url, { method: "GET", headers: { "Accept": "application/json", "x-goog-api-key": env.GEMINI_API_KEY }, signal: controller.signal });
+      if (!response.ok) throw new Error(`Gemini models API HTTP ${response.status}: ${(await response.text()).slice(0, 250)}`);
+      const data = await response.json();
+      all.push(...(Array.isArray(data?.models) ? data.models : []));
+      url = data?.nextPageToken ? `https://generativelanguage.googleapis.com/v1beta/models?pageSize=100&pageToken=${encodeURIComponent(data.nextPageToken)}` : null;
+    }
+    const models = normalizeGeminiModels(all);
+    if (!models.length) throw new Error("Gemini returned no generateContent models");
+    const snapshot = { fetchedAt: Date.now(), models, totalModels: models.length };
+    await env.DB.put(GEMINI_MODEL_CACHE_KEY, JSON.stringify(snapshot), { expirationTtl: GEMINI_MODEL_CACHE_TTL_SECONDS });
+    console.log("Gemini model catalogue refreshed:", { count: models.length });
+    return { ...snapshot, stale: false, fromCache: false };
+  } catch (error) {
+    console.error("Gemini model catalogue refresh failed:", error);
+    const fallback = cached?.models?.length ? cached.models : GEMINI_FALLBACK_MODELS;
+    return { fetchedAt: cached?.fetchedAt || null, models: fallback, totalModels: fallback.length, stale: true, fromCache: Boolean(cached?.models?.length), refreshError: String(error?.message || error) };
+  } finally { clearTimeout(timeoutId); }
+}
+
+function geminiModelPickerKeyboard(config, catalog, page = 0) {
+  const models = Array.isArray(catalog?.models) && catalog.models.length ? catalog.models : GEMINI_FALLBACK_MODELS;
+  const safePage = Math.max(0, Math.min(page, Math.ceil(models.length / GEMINI_MODEL_PAGE_SIZE) - 1));
+  const start = safePage * GEMINI_MODEL_PAGE_SIZE;
+  const activeId = config.geminiModel || GEMINI_DEFAULT_MODEL;
+  const rows = models.slice(start, start + GEMINI_MODEL_PAGE_SIZE).map((item, offset) => [{ text: `${item.id === activeId ? "✅ " : ""}${compactModelName(item.name, 32)}`, callback_data: `bm:gem_model:${start + offset}` }]);
+  const nav = [];
+  if (safePage > 0) nav.push({ text: "◀️ قبلی", callback_data: `bm:gem_models_page:${safePage - 1}` });
+  if (start + GEMINI_MODEL_PAGE_SIZE < models.length) nav.push({ text: "بعدی ▶️", callback_data: `bm:gem_models_page:${safePage + 1}` });
+  if (nav.length) rows.push(nav);
+  rows.push([{ text: "🔄 بروزرسانی فهرست مدل‌ها", callback_data: "bm:ai_models_refresh" }]);
+  rows.push([{ text: "⬅️ بازگشت به ارائه‌دهنده‌ها", callback_data: "bm:ai_provider" }]);
+  return { inline_keyboard: rows };
+}
+
+function geminiModelPickerText(config, catalog = {}) {
+  const models = catalog?.models || GEMINI_FALLBACK_MODELS;
+  const active = models.find((item) => item.id === (config.geminiModel || GEMINI_DEFAULT_MODEL)) || { id: config.geminiModel || GEMINI_DEFAULT_MODEL, name: config.geminiModel || GEMINI_DEFAULT_MODEL, creator: "Google" };
+  const updated = catalog.fetchedAt ? new Date(catalog.fetchedAt).toLocaleString("fa-IR", { timeZone: "Asia/Tehran" }) : "هنوز دریافت نشده";
+  const lines = ["<b>🧠 مدل‌های Google Gemini</b>", "", `مدل انتخاب‌شده: <b>${escapeTelegramHtml(active.name)}</b>`, `شناسه: <code>${escapeTelegramHtml(active.id)}</code>`, "", `مدل‌های سازگار با generateContent: ${models.length}`, `آخرین بروزرسانی: ${updated}`];
+  if (catalog.stale) lines.push("⚠️ دریافت زنده ناموفق بود؛ فهرست کش‌شده یا مدل‌های پشتیبان نمایش داده شده‌اند.");
+  if (catalog.refreshThrottled) lines.push("بروزرسانی خیلی نزدیک به درخواست قبلی بود؛ فهرست فعلی حفظ شد.");
+  lines.push("", "فهرست از API رسمی گوگل دریافت می‌شود و فقط مدل‌های سازگار با generateContent نمایش داده می‌شوند.");
+  return lines.join("\\n");
+}
 async function requestGemini(env, messages, selectedModel, mode) {
   if (!env.GEMINI_API_KEY) throw new Error("GEMINI_API_KEY secret is not configured");
-  const model = GEMINI_MODELS.some((item) => item.id === selectedModel) ? selectedModel : GEMINI_DEFAULT_MODEL;
+  const model = /^[a-zA-Z0-9._-]+$/.test(String(selectedModel || "")) ? selectedModel : GEMINI_DEFAULT_MODEL;
   const systemText = messages.filter((item) => item.role === "system").map((item) => item.content).join("\n\n");
   const contents = messages.filter((item) => item.role !== "system").map((item) => ({
     role: item.role === "assistant" ? "model" : "user",
@@ -3792,10 +3871,11 @@ async function handleCallback(env, query) {
 
   if (action === "ai_models" || action.startsWith("ai_models_page:") || action.startsWith("mi_models_page:") || action.startsWith("mi_models_paid_page:")) {
     if (config.aiProvider === "gemini") {
-      const rows = GEMINI_MODELS.map((item) => [{ text: `${(config.geminiModel || GEMINI_DEFAULT_MODEL) === item.id ? "✅ " : ""}${item.name}`, callback_data: `bm:gem_model:${item.id}` }]);
-      rows.push([{ text: "⬅️ بازگشت به ارائه‌دهنده‌ها", callback_data: "bm:ai_provider" }]);
+      const page = action.startsWith("gem_models_page:") ? Math.max(0, Number(action.split(":")[1]) || 0) : 0;
       await answerCallback(env, query);
-      await editCallbackMessage(env, query, "<b>🧠 مدل‌های Google Gemini</b>\n\nمدل انتخاب‌شده: <code>" + escapeTelegramHtml(config.geminiModel || GEMINI_DEFAULT_MODEL) + "</code>\n\nمدل سبک‌تر برای مصرف اقتصادی و مدل Flash برای توان بیشتر.", { inline_keyboard: rows });
+      const catalog = await getGeminiModelCatalog(env, false);
+      const safePage = Math.min(page, Math.max(0, Math.ceil(catalog.models.length / GEMINI_MODEL_PAGE_SIZE) - 1));
+      await editCallbackMessage(env, query, geminiModelPickerText(config, catalog), geminiModelPickerKeyboard(config, catalog, safePage));
       return;
     }
     if (config.aiProvider === "manageit") {
@@ -3827,19 +3907,19 @@ async function handleCallback(env, query) {
       await answerCallback(env, query, "فقط مالک بات می‌تواند مدل را تغییر دهد.");
       return;
     }
-    const selected = action.slice("gem_model:".length);
-    if (!GEMINI_MODELS.some((item) => item.id === selected)) {
-      await answerCallback(env, query, "مدل Gemini معتبر نیست.");
+    const index = Number(action.slice("gem_model:".length));
+    const catalog = await getGeminiModelCatalog(env, false);
+    const selected = Number.isInteger(index) ? catalog.models[index] : null;
+    if (!selected) {
+      await answerCallback(env, query, "این مدل در فهرست فعلی پیدا نشد؛ فهرست را بروزرسانی کن.");
       return;
     }
     config.aiProvider = "gemini";
-    config.geminiModel = selected;
-    config.aiModel = selected;
+    config.geminiModel = selected.id;
+    config.aiModel = selected.id;
     await saveGroupConfig(env, config);
-    await answerCallback(env, query, "مدل Google Gemini انتخاب شد.");
-    const rows = GEMINI_MODELS.map((item) => [{ text: `${selected === item.id ? "✅ " : ""}${item.name}`, callback_data: `bm:gem_model:${item.id}` }]);
-    rows.push([{ text: "⬅️ بازگشت به ارائه‌دهنده‌ها", callback_data: "bm:ai_provider" }]);
-    await editCallbackMessage(env, query, "<b>🧠 مدل‌های Google Gemini</b>\n\nمدل فعال: <code>" + escapeTelegramHtml(selected) + "</code>", { inline_keyboard: rows });
+    await answerCallback(env, query, `مدل ${selected.name} انتخاب شد.`);
+    await editCallbackMessage(env, query, geminiModelPickerText(config, catalog), geminiModelPickerKeyboard(config, catalog, Math.floor(index / GEMINI_MODEL_PAGE_SIZE)));
     return;
   }
 
@@ -3881,10 +3961,9 @@ async function handleCallback(env, query) {
       return;
     }
     if (config.aiProvider === "gemini") {
-      await answerCallback(env, query, "مدل‌های Gemini از فهرست داخلی نمایش داده می‌شوند.");
-      const rows = GEMINI_MODELS.map((item) => [{ text: `${(config.geminiModel || GEMINI_DEFAULT_MODEL) === item.id ? "✅ " : ""}${item.name}`, callback_data: `bm:gem_model:${item.id}` }]);
-      rows.push([{ text: "⬅️ بازگشت به ارائه‌دهنده‌ها", callback_data: "bm:ai_provider" }]);
-      await editCallbackMessage(env, query, "<b>🧠 مدل‌های Google Gemini</b>", { inline_keyboard: rows });
+      await answerCallback(env, query, "در حال دریافت فهرست زنده Gemini از گوگل...");
+      const catalog = await getGeminiModelCatalog(env, true);
+      await editCallbackMessage(env, query, geminiModelPickerText(config, catalog), geminiModelPickerKeyboard(config, catalog, 0));
       return;
     }
     if (config.aiProvider === "manageit") {
