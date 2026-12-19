@@ -1531,11 +1531,14 @@ async function commitMomentaryNicknamePermission(env, permission) {
 }
 
 async function generateAIReply(env, message, config, mode = "called") {
-  const memoryContext = await buildMemberMemoryContext(env, message);
-  const nicknamePermission = await getMomentaryNicknamePermission(env, message);
-  const nicknameContext = nicknamePermission
-    ? "اجازه محدود لقب خودجوش: برای این نوبت فقط در صورت تناسب واقعی، می‌توانی یک لقب موقتی برای گوینده پیام فعلی (یا نویسنده پیام Reply شده) بسازی. این اجازه به معنی اجبار نیست؛ اگر طبیعی نیست استفاده نکن. این لقب نباید ذخیره شود."
-    : "در این نوبت اجازه ساخت لقب خودجوش نداری؛ از لقب‌سازی صرف‌نظر کن و فقط از لقب دائمی ثبت‌شده در حافظه، اگر وجود دارد، استفاده کن.";
+  // Economy mode intentionally skips member-memory and nickname-cooldown KV lookups.
+  const memoryContext = config.kvMode === "economy" ? "" : await buildMemberMemoryContext(env, message);
+  const nicknamePermission = config.kvMode === "economy" ? null : await getMomentaryNicknamePermission(env, message);
+  const nicknameContext = config.kvMode === "economy"
+    ? "حالت اقتصادی فعال است؛ برای کاهش درخواست‌های ذخیره‌سازی از حافظه اعضا یا لقب موقتی استفاده نکن و لقب جدید نساز."
+    : nicknamePermission
+      ? "اجازه محدود لقب خودجوش: برای این نوبت فقط در صورت تناسب واقعی، می‌توانی یک لقب موقتی برای گوینده پیام فعلی (یا نویسنده پیام Reply شده) بسازی. این اجازه به معنی اجبار نیست؛ اگر طبیعی نیست استفاده نکن. این لقب نباید ذخیره شود."
+      : "در این نوبت اجازه ساخت لقب خودجوش نداری؛ از لقب‌سازی صرف‌نظر کن و فقط از لقب دائمی ثبت‌شده در حافظه، اگر وجود دارد، استفاده کن.";
   const userContent = [buildAIUserMessage(message, mode, config.autoParticipationChance), memoryContext, nicknameContext].filter(Boolean).join("\n\n");
   const messages = [
     { role: "system", content: buildAISystemPrompt(config) },
