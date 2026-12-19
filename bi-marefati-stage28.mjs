@@ -1844,10 +1844,13 @@ function recordGroupActivity(message, now = Date.now()) {
   const recent = (AI_ACTIVITY_WINDOWS.get(chatId) || []).filter((stamp) => now - stamp <= AI_ACTIVITY_WINDOW_MS);
   recent.push(now);
   if (recent.length > 40) recent.splice(0, recent.length - 40);
+  AI_ACTIVITY_WINDOWS.delete(chatId);
   AI_ACTIVITY_WINDOWS.set(chatId, recent);
+  AI_LAST_HUMAN_ACTIVITY.delete(chatId);
   AI_LAST_HUMAN_ACTIVITY.set(chatId, now);
 
   if (serious) AI_SERIOUS_TOPIC_UNTIL.set(chatId, now + AI_SERIOUS_TOPIC_COOLDOWN_MS);
+  else if (Number(AI_SERIOUS_TOPIC_UNTIL.get(chatId) || 0) <= now) AI_SERIOUS_TOPIC_UNTIL.delete(chatId);
 
   const signals = (AI_GROUP_CONVERSATION_RUNTIME.get(chatId) || [])
     .filter((item) => now - item.at <= AI_GROUP_SIGNAL_WINDOW_MS);
@@ -1860,17 +1863,16 @@ function recordGroupActivity(message, now = Date.now()) {
     serious
   });
   if (signals.length > 40) signals.splice(0, signals.length - 40);
+  AI_GROUP_CONVERSATION_RUNTIME.delete(chatId);
   AI_GROUP_CONVERSATION_RUNTIME.set(chatId, signals);
 
+  // Keep runtime state bounded even if every group stays active.
   if (AI_ACTIVITY_WINDOWS.size > 1000) {
-    for (const [key, stamps] of AI_ACTIVITY_WINDOWS) {
-      if (!stamps.length || now - stamps[stamps.length - 1] > AI_GROUP_SIGNAL_WINDOW_MS) {
-        AI_ACTIVITY_WINDOWS.delete(key);
-        AI_GROUP_CONVERSATION_RUNTIME.delete(key);
-        AI_LAST_HUMAN_ACTIVITY.delete(key);
-        AI_SERIOUS_TOPIC_UNTIL.delete(key);
-      }
-    }
+    const oldestKey = AI_ACTIVITY_WINDOWS.keys().next().value;
+    AI_ACTIVITY_WINDOWS.delete(oldestKey);
+    AI_GROUP_CONVERSATION_RUNTIME.delete(oldestKey);
+    AI_LAST_HUMAN_ACTIVITY.delete(oldestKey);
+    AI_SERIOUS_TOPIC_UNTIL.delete(oldestKey);
   }
   return recent.length;
 }
