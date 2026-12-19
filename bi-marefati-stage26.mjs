@@ -886,6 +886,8 @@ function interactionKeyboard(config) {
       [{ text: `🎭 تعامل کلی: ${onOff(config.interactionEnabled !== false)}`, callback_data: "bm:interaction_toggle_master" }],
       [{ text: `📣 پاسخ هوشمند به منشن و ریپلای: ${onOff(config.callResponseEnabled !== false)}`, callback_data: "bm:interaction_toggle_call" }],
       [{ text: `🗣 مشارکت خودجوش: ${onOff(config.autoParticipationEnabled === true)}`, callback_data: "bm:interaction_toggle_auto" }],
+      [{ text: `🎯 احتمال پاسخ خودجوش: ${Math.round(Number(config.autoParticipationChance || AI_AUTO_DEFAULT_REPLY_CHANCE) * 100)}٪`, callback_data: "bm:auto_chance" }],
+      [{ text: `🎲 پیام تصادفی روزانه: ${Number(config.randomMessagesPerDay || 5)} بار`, callback_data: "bm:random_daily" }],
       [{ text: `🔌 ارائه‌دهنده: ${providerLabel(provider)}`, callback_data: "bm:ai_provider" }],
       [{ text: `🧠 تغییر مدل: ${compactModelName(activeModel, 42)}`, callback_data: "bm:ai_models" }],
       [{ text: "⬅️ منوی اصلی", callback_data: "bm:menu" }]
@@ -914,7 +916,8 @@ function interactionSettingsText(config) {
     `سبک ادبیات: <b>${AI_TONE_PROFILES[normalizeAiToneProfile(config.aiToneProfile)].label}</b>`,
     "",
     "📣 منشن و Reply برای پاسخ مستقیم استفاده می‌شود و سهمیه خودجوش را مصرف نمی‌کند.",
-    "🗣 مشارکت خودجوش فقط روی پیام‌های جدید و متنی معمولی بررسی می‌شود؛ احتمال ۷٪ و حداکثر ۵ تلاش در روز برای هر گروه.",
+    `🗣 مشارکت خودجوش: احتمال ${Math.round(Number(config.autoParticipationChance || AI_AUTO_DEFAULT_REPLY_CHANCE) * 100)}٪؛ سقف ${AI_AUTO_GROUP_DAILY_LIMIT} بررسی روزانه. پیام‌های بی‌ربط همچنان نادیده گرفته می‌شوند.`,
+    `🎲 پیام‌های شروع‌شده از طرف خود بات: ${Number(config.randomMessagesPerDay || 5)} بار در روز، در زمان‌های پراکنده تهران.`,
     "در OpenRouter ابتدا مدل انتخابی و حداکثر دو مدل رایگان جایگزین امتحان می‌شوند؛ پس از خطای ارائه‌دهندهٔ اصلی، سایر سرویس‌های دارای کلید نیز امتحان می‌شوند.",
     "<i>تغییر این تنظیمات فقط روی همین گروه اثر دارد. تغییر گزینه‌ها مخصوص ادمین‌هاست.</i>"
   ].join("\n");
@@ -3267,13 +3270,13 @@ async function handleCallback(env, query) {
   const ownerOnlyActions = [
     "settings", "pause", "resume", "reset_confirm", "reset_yes",
     "interaction", "ai_provider", "ai_models", "ai_models_refresh",
-    "interaction_toggle_master", "interaction_toggle_call", "interaction_toggle_auto",
+    "interaction_toggle_master", "interaction_toggle_call", "interaction_toggle_auto", "auto_chance", "random_daily",
     "nickname_manage", "nickname_mode", "ai_tone"
   ];
   if ((ownerOnlyActions.includes(action) || action.startsWith("ai_models_page:") ||
        action.startsWith("gemini_models_page:") || action.startsWith("gemini_model:") ||
        action.startsWith("ai_provider:") || action.startsWith("mi_model:") || action.startsWith("or_model:") ||
-       action.startsWith("ai_tone_set:")) &&
+       (action.startsWith("ai_tone_set:") || action.startsWith("auto_chance_set:") || action.startsWith("random_daily_set:"))) &&
       !isBotOwner(query.from.id, env)) {
     await answerCallback(env, query, "⛔ فقط مالک بات اجازه تغییر این بخش را دارد.");
     return;
@@ -3548,6 +3551,32 @@ async function handleCallback(env, query) {
     return;
   }
 
+  if (action === "auto_chance" || action === "random_daily") {
+    if (!isBotOwner(query.from.id, env)) { await answerCallback(env, query, "فقط مالک بات می‌تواند این تنظیم را تغییر دهد."); return; }
+    await answerCallback(env, query);
+    const chanceMode = action === "auto_chance";
+    const options = chanceMode ? [{v:7,t:"۷٪"},{v:15,t:"۱۵٪"},{v:23,t:"۲۳٪"}] : [{v:5,t:"۵ بار در روز"},{v:7,t:"۷ بار در روز"},{v:10,t:"۱۰ بار در روز"}];
+    const current = chanceMode ? Math.round(Number(config.autoParticipationChance || AI_AUTO_DEFAULT_REPLY_CHANCE) * 100) : Number(config.randomMessagesPerDay || 5);
+    const rows = options.map(o => [{text:(o.v===current?"✅ ":"")+o.t,callback_data:"bm:"+(chanceMode?"auto_chance_set:":"random_daily_set:")+o.v}]);
+    rows.push([{text:"⬅️ بازگشت",callback_data:"bm:interaction"}]);
+    await editCallbackMessage(env, query, chanceMode ? "<b>🎯 احتمال پاسخ خودجوش</b>\\nدرصد بالاتر علاوه بر بیشترشدن فرصت انتخاب، دستور مدل را هم برای پاسخ به شوخی و بحث‌های مرتبط بازتر می‌کند." : "<b>🎲 پیام‌های تصادفی روزانه</b>\\nبات در بازه‌های تصادفی روز، خودش یک پیام کوتاه یا شروع‌کننده بحث می‌فرستد.", {inline_keyboard:rows});
+    return;
+  }
+  if (action.startsWith("auto_chance_set:") || action.startsWith("random_daily_set:")) {
+    if (!isBotOwner(query.from.id, env)) { await answerCallback(env, query, "فقط مالک بات اجازه تغییر دارد."); return; }
+    const value = Number(action.split(":")[1]);
+    if (action.startsWith("auto_chance_set:")) {
+      if (![7,15,23].includes(value)) { await answerCallback(env, query, "درصد نامعتبر است."); return; }
+      config.autoParticipationChance = value / 100;
+    } else {
+      if (![5,7,10].includes(value)) { await answerCallback(env, query, "تعداد نامعتبر است."); return; }
+      config.randomMessagesPerDay = value;
+    }
+    await saveGroupConfig(env, config);
+    await answerCallback(env, query, "تنظیم ذخیره شد.");
+    await editCallbackMessage(env, query, interactionSettingsText(config), interactionKeyboard(config));
+    return;
+  }
   if (action === "ai_provider") {
     await answerCallback(env, query);
     await editCallbackMessage(env, query, providerPickerText(config), providerPickerKeyboard(config));
