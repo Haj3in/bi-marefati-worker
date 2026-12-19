@@ -703,6 +703,7 @@ function modelPickerKeyboard(config, models, page = 0) {
   if (page > 0) nav.push({ text: "◀️ قبلی", callback_data: `bm:ai_models_page:${page - 1}` });
   if (start + OPENROUTER_MODEL_PAGE_SIZE < safeModels.length) nav.push({ text: "بعدی ▶️", callback_data: `bm:ai_models_page:${page + 1}` });
   if (nav.length) rows.push(nav);
+  rows.push([{ text: showPaid ? "🆓 نمایش مدل‌های رایگان" : "💳 نمایش مدل‌های پولی", callback_data: showPaid ? "bm:mi_show_free" : "bm:mi_show_paid" }]);
   rows.push([{ text: "🔄 بروزرسانی فهرست مدل‌ها", callback_data: "bm:ai_models_refresh" }]);
   rows.push([{ text: "⬅️ بازگشت به رفتار و تعامل", callback_data: "bm:interaction" }]);
   return { inline_keyboard: rows };
@@ -722,6 +723,7 @@ function modelPickerText(config, catalog) {
     `شناسه: <code>${escapeTelegramHtml(active.id)}</code>`,
     "",
     `مدل‌های رایگان متنی: ${Math.max(0, models.length - 1)} + روتر خودکار`,
+    `مدل‌های پولی قابل نمایش: ${Math.max(0, Number(catalog.totalPaidModels ?? catalog.paidModels?.length ?? 0))}`,
     `آخرین بروزرسانی: ${updated}`
   ];
   if (catalog?.stale) lines.push("⚠️ دریافت زنده ناموفق بود؛ فهرست کش‌شده یا روتر خودکار نمایش داده شده است.");
@@ -761,26 +763,31 @@ function providerPickerText(config) {
 
 function normalizeManageItModels(apiModels) {
   const excluded = /(embed(?:ding)?|rerank|transcri|text-to-speech|moderation|classifier)/i;
-  const seen = new Set([MANAGEIT_DEFAULT_MODEL]);
-  const result = [MANAGEIT_MODELS[0]];
+  const seenFree = new Set([MANAGEIT_DEFAULT_MODEL]);
+  const seenPaid = new Set();
+  const free = [MANAGEIT_MODELS[0]];
+  const paid = [];
   for (const model of Array.isArray(apiModels) ? apiModels : []) {
     let id = String(model?.id || model?.model || "").trim();
     if (!id) continue;
-    if (!id.startsWith("manageit/")) id = `manageit/${id}`;
-    if (!id.endsWith(":free") || excluded.test(id) || seen.has(id)) continue;
+    if (!id.startsWith("manageit/")) id = "manageit/" + id;
+    if (excluded.test(id)) continue;
+    const isFree = /:free$/i.test(id) || (String(model?.pricing?.prompt ?? "") === "0" && String(model?.pricing?.completion ?? "") === "0");
+    const target = isFree ? free : paid;
+    const seen = isFree ? seenFree : seenPaid;
+    if (seen.has(id)) continue;
     seen.add(id);
     const rawCreator = String(model?.owned_by || model?.creator || model?.provider || "").trim();
-    result.push({
+    target.push({
       id,
-      name: String(model?.name || model?.display_name || id.replace(/^manageit\//, "")),
-      creator: rawCreator || creatorLabelFromModelId(id.replace(/^manageit\//, "")),
+      name: String(model?.name || model?.display_name || id.replace(/^manageit\\//, "")),
+      creator: rawCreator || creatorLabelFromModelId(id.replace(/^manageit\\//, "")),
       note: String(model?.description || model?.context_length || "").slice(0, 180)
     });
-    if (result.length >= 500) break;
+    if (free.length + paid.length >= 1000) break;
   }
-  return result;
+  return { free, paid };
 }
-
 async function getManageItModelCatalog(env, forceRefresh = false) {
   let cached = null;
   try {
@@ -819,13 +826,14 @@ async function getManageItModelCatalog(env, forceRefresh = false) {
     }
     const data = await response.json();
     const apiModels = Array.isArray(data) ? data : (data?.data || data?.models || data?.result?.data || []);
-    const models = normalizeManageItModels(apiModels);
-    if (models.length <= 1) throw new Error("ManageIt returned no selectable free chat models");
-    const snapshot = { fetchedAt: Date.now(), models, totalFreeModels: models.length - 1 };
+    const normalized = normalizeManageItModels(apiModels);
+    const models = normalized.free;
+    if (models.length <= 1 && !normalized.paid.length) throw new Error("ManageIt returned no selectable chat models");
+    const snapshot = { fetchedAt: Date.now(), models, paidModels: normalized.paid, totalFreeModels: models.length - 1, totalPaidModels: normalized.paid.length };
     await env.DB.put(MANAGEIT_MODEL_CACHE_KEY, JSON.stringify(snapshot), {
       expirationTtl: MANAGEIT_MODEL_CACHE_TTL_SECONDS
     });
-    console.log("ManageIt free model catalogue refreshed:", { count: snapshot.totalFreeModels });
+    console.log("ManageIt model catalogue refreshed:", { free: snapshot.totalFreeModels, paid: snapshot.totalPaidModels });
     return { ...snapshot, stale: false, fromCache: false };
   } catch (error) {
     console.error("ManageIt model catalogue refresh failed:", error);
@@ -843,7 +851,7 @@ async function getManageItModelCatalog(env, forceRefresh = false) {
   }
 }
 
-function manageItModelPickerKeyboard(config, models = MANAGEIT_MODELS, page = 0) {
+function manageItModelPickerKeyboard(config, models = MANAGEIT_MODELS, page = 0, showPaid = false) {
   const safeModels = Array.isArray(models) && models.length ? models : MANAGEIT_MODELS;
   const safePage = Math.max(0, Math.min(page, Math.ceil(safeModels.length / MANAGEIT_MODEL_PAGE_SIZE) - 1));
   const start = safePage * MANAGEIT_MODEL_PAGE_SIZE;
@@ -851,11 +859,11 @@ function manageItModelPickerKeyboard(config, models = MANAGEIT_MODELS, page = 0)
   const activeId = config.manageItModel || MANAGEIT_DEFAULT_MODEL;
   const rows = pageItems.map((item, offset) => [{
     text: `${item.id === activeId ? "✅ " : ""}${compactModelName(item.name, 28)} · ${compactModelName(item.creator, 18)}`,
-    callback_data: `bm:mi_model:${start + offset}`
+    callback_data: `bm:${showPaid ? "mi_paid_model" : "mi_model"}:${start + offset}`
   }]);
   const nav = [];
-  if (safePage > 0) nav.push({ text: "◀️ قبلی", callback_data: `bm:mi_models_page:${safePage - 1}` });
-  if (start + MANAGEIT_MODEL_PAGE_SIZE < safeModels.length) nav.push({ text: "بعدی ▶️", callback_data: `bm:mi_models_page:${safePage + 1}` });
+  if (safePage > 0) nav.push({ text: "◀️ قبلی", callback_data: `bm:${showPaid ? "mi_models_paid_page" : "mi_models_page"}:${safePage - 1}` });
+  if (start + MANAGEIT_MODEL_PAGE_SIZE < safeModels.length) nav.push({ text: "بعدی ▶️", callback_data: `bm:${showPaid ? "mi_models_paid_page" : "mi_models_page"}:${safePage + 1}` });
   if (nav.length) rows.push(nav);
   rows.push([{ text: "🔄 بروزرسانی فهرست مدل‌ها", callback_data: "bm:ai_models_refresh" }]);
   rows.push([{ text: "⬅️ بازگشت به ارائه‌دهنده‌ها", callback_data: "bm:ai_provider" }]);
@@ -3410,8 +3418,8 @@ async function handleCallback(env, query) {
     "interaction_toggle_master", "interaction_toggle_call", "interaction_toggle_auto",
     "nickname_manage", "nickname_mode", "ai_tone"
   ];
-  if ((ownerOnlyActions.includes(action) || action.startsWith("ai_models_page:") ||
-       action.startsWith("ai_provider:") || action.startsWith("mi_model:") || action.startsWith("or_model:") ||
+  if ((ownerOnlyActions.includes(action) || action.startsWith("ai_models_page:") || action.startsWith("mi_models_page:") || action.startsWith("mi_models_paid_page:") || action === "mi_show_paid" || action === "mi_show_free" ||
+       action.startsWith("ai_provider:") || action.startsWith("mi_model:") || action.startsWith("mi_paid_model:") || action.startsWith("or_model:") ||
        action.startsWith("ai_tone_set:")) &&
       !isBotOwner(query.from.id)) {
     await answerCallback(env, query, "⛔ فقط مالک بات اجازه تغییر این بخش را دارد.");
@@ -3677,11 +3685,14 @@ async function handleCallback(env, query) {
 
   if (action === "ai_models" || action.startsWith("ai_models_page:")) {
     if (config.aiProvider === "manageit") {
-      const page = action.startsWith("mi_models_page:") ? Math.max(0, Number(action.split(":")[1]) || 0) : 0;
+      const showPaid = action.startsWith("mi_models_paid_page:") || action === "mi_show_paid";
+      const pageToken = action.startsWith("mi_models_paid_page:") || action.startsWith("mi_models_page:") ? action.split(":")[1] : "0";
+      const page = Math.max(0, Number(pageToken) || 0);
       await answerCallback(env, query);
       const catalog = await getManageItModelCatalog(env, false);
-      const safePage = Math.min(page, Math.max(0, Math.ceil((catalog.models.length || 1) / MANAGEIT_MODEL_PAGE_SIZE) - 1));
-      await editCallbackMessage(env, query, manageItModelPickerText(config, catalog), manageItModelPickerKeyboard(config, catalog.models, safePage));
+      const visibleModels = showPaid ? (catalog.paidModels || []) : catalog.models;
+      const safePage = Math.min(page, Math.max(0, Math.ceil((visibleModels.length || 1) / MANAGEIT_MODEL_PAGE_SIZE) - 1));
+      await editCallbackMessage(env, query, manageItModelPickerText(config, catalog), manageItModelPickerKeyboard(config, visibleModels, safePage, showPaid));
       return;
     }
     const page = action.startsWith("ai_models_page:") ? Math.max(0, Number(action.split(":")[1]) || 0) : 0;
@@ -3702,9 +3713,11 @@ async function handleCallback(env, query) {
       await answerCallback(env, query, "فقط ادمین گروه اجازه تغییر مدل را دارد.");
       return;
     }
-    const index = Number(action.slice("mi_model:".length));
+    const isPaidSelection = action.startsWith("mi_paid_model:");
+    const index = Number(action.slice(isPaidSelection ? "mi_paid_model:".length : "mi_model:".length));
     const catalog = await getManageItModelCatalog(env, false);
-    const selected = Number.isInteger(index) ? catalog.models[index] : null;
+    const sourceModels = isPaidSelection ? (catalog.paidModels || []) : catalog.models;
+    const selected = Number.isInteger(index) ? sourceModels[index] : null;
     if (!selected) {
       await answerCallback(env, query, "مدل انتخاب‌شده در فهرست ManageIt پیدا نشد؛ فهرست را بروزرسانی کن.");
       return;
@@ -3714,7 +3727,16 @@ async function handleCallback(env, query) {
     config.aiModel = selected.id;
     await saveGroupConfig(env, config);
     await answerCallback(env, query, `مدل ${selected.name} از ${selected.creator} انتخاب شد.`);
-    await editCallbackMessage(env, query, manageItModelPickerText(config, catalog), manageItModelPickerKeyboard(config, catalog.models));
+    await editCallbackMessage(env, query, manageItModelPickerText(config, catalog), manageItModelPickerKeyboard(config, sourceModels, Math.floor(index / MANAGEIT_MODEL_PAGE_SIZE), isPaidSelection));
+    return;
+  }
+
+  if (action === "mi_show_paid" || action === "mi_show_free") {
+    await answerCallback(env, query);
+    const catalog = await getManageItModelCatalog(env, false);
+    const showPaid = action === "mi_show_paid";
+    const visibleModels = showPaid ? (catalog.paidModels || []) : catalog.models;
+    await editCallbackMessage(env, query, manageItModelPickerText(config, catalog), manageItModelPickerKeyboard(config, visibleModels, 0, showPaid));
     return;
   }
 
