@@ -3602,7 +3602,7 @@ async function handleCallback(env, query) {
     "interaction_toggle_master", "interaction_toggle_call", "interaction_toggle_auto",
     "nickname_manage", "nickname_mode", "ai_tone"
   ];
-  if ((ownerOnlyActions.includes(action) || action.startsWith("ai_models_page:") || action.startsWith("mi_models_page:") || action.startsWith("mi_models_paid_page:") || action === "mi_show_paid" || action === "mi_show_free" ||
+  if ((ownerOnlyActions.includes(action) || action.startsWith("ai_models_page:") || action.startsWith("gem_models_page:") || action.startsWith("mi_models_page:") || action.startsWith("mi_models_paid_page:") || action === "mi_show_paid" || action === "mi_show_free" ||
        action.startsWith("ai_provider:") || action.startsWith("mi_model:") || action.startsWith("mi_paid_model:") || action.startsWith("or_model:") ||
        action.startsWith("ai_tone_set:")) &&
       !isBotOwner(query.from.id)) {
