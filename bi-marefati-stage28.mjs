@@ -4005,9 +4005,9 @@ async function handleCallback(env, query) {
       : null;
     const schedulerStatus = heartbeatAgeMinutes === null
       ? "🟡 هنوز چرخه‌ای ثبت نشده"
-      : heartbeatAgeMinutes <= 20
-        ? "🟢 فعال؛ بررسی اخیر ثبت شده"
-        : heartbeatAgeMinutes <= 40
+      : heartbeatAgeMinutes <= 130
+        ? "🟢 فعال؛ آخرین ثبت در بازه دو ساعته"
+        : heartbeatAgeMinutes <= 250
           ? "🟠 با تأخیر"
           : "🔴 اجرای اخیر ثبت نشده";
 
@@ -4061,7 +4061,7 @@ async function handleCallback(env, query) {
       "<b>⚙️ موتور زمان‌بندی</b>",
       `وضعیت: ${schedulerStatus}`,
       `آخرین شروع چرخه: ${dashboardTime(heartbeat)}`,
-      "برنامه مورد انتظار: هر پنج دقیقه (Cron Trigger: <code>*/5 * * * *</code>)",
+      "برنامه مورد انتظار: هر پنج دقیقه (Cron Trigger: <code>*/5 * * * *</code>)؛ ثبت heartbeat در KV هر دو ساعت یک‌بار برای صرفه‌جویی مصرف.",
       "",
       "<b>⏱ شمارنده روزانه</b>",
       `وضعیت: ${counterStatus}`,
@@ -4094,8 +4094,8 @@ async function handleCallback(env, query) {
       "<i>وضعیت روشن/خاموش از تنظیمات ذخیره‌شده خوانده می‌شود. اجرای اخیر زمان‌بندی با heartbeat ثبت‌شده سنجیده می‌شود؛ وجود کلید API به‌تنهایی تضمین‌کننده پاسخ موفق سرویس نیست.</i>"
     ];
 
-    if (heartbeatAgeMinutes === null || heartbeatAgeMinutes > 20) {
-      lines.push("", "⚠️ اگر انتظار اجرای زمان‌بندی داری ولی چرخه اخیر ثبت نشده، Cron Trigger در Cloudflare را بررسی کن و مطمئن شو مقدار آن <code>*/5 * * * *</code> است.");
+    if (heartbeatAgeMinutes === null || heartbeatAgeMinutes > 130) {
+      lines.push("", "⚠️ اگر بیش از دو ساعت از ثبت وضعیت زمان‌بندی گذشته، Cron Trigger در Cloudflare را بررسی کن و مطمئن شو مقدار آن <code>*/5 * * * *</code> است.");
     }
 
     await editCallbackMessage(env, query, lines.join("\n"), {
@@ -4664,15 +4664,13 @@ async function scheduledTask(controller, env) {
     if (!config.chatId) continue;
     try {
       const heartbeatId = String(config.chatId);
-      const lastHeartbeatCheck = Number(SCHEDULER_HEARTBEAT_RUNTIME.get(heartbeatId) || 0);
-      if (now.getTime() - lastHeartbeatCheck >= 15 * 60 * 1000) {
-        const heartbeatKey = schedulerHeartbeatKey(config.chatId);
-        const previousHeartbeat = await env.DB.get(heartbeatKey);
-        const previousHeartbeatMs = previousHeartbeat ? Date.parse(previousHeartbeat) : NaN;
-        if (!Number.isFinite(previousHeartbeatMs) || now.getTime() - previousHeartbeatMs >= 15 * 60 * 1000) {
-          await env.DB.put(heartbeatKey, now.toISOString());
-        }
-        SCHEDULER_HEARTBEAT_RUNTIME.set(heartbeatId, now.getTime());
+      const heartbeatSlot = Math.floor(now.getTime() / (2 * 60 * 60 * 1000));
+      const lastHeartbeatSlot = SCHEDULER_HEARTBEAT_RUNTIME.get(heartbeatId);
+      // Cron still runs every five minutes; only persist its diagnostic marker
+      // at a two-hour boundary. No KV read is needed to decide whether to write.
+      if (now.getUTCMinutes() === 0 && now.getUTCHours() % 2 === 0 && lastHeartbeatSlot !== heartbeatSlot) {
+        await env.DB.put(schedulerHeartbeatKey(config.chatId), now.toISOString());
+        SCHEDULER_HEARTBEAT_RUNTIME.set(heartbeatId, heartbeatSlot);
       }
     } catch (heartbeatError) {
       console.error("Scheduler heartbeat update failed", config.chatId, heartbeatError);
