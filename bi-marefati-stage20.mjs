@@ -2474,14 +2474,20 @@ async function handleNicknameCommand(env, config, message, args) {
   return true;
 }
 
-async function handleOwnerMemberMemory(env, message) {
+async function handleOwnerMemberMemory(env, message, args = "") {
   if (!message?.chat || !["group", "supergroup"].includes(message.chat.type) || !isBotOwner(message.from?.id)) return false;
-  const text = String(message.text || "").trim();
-  if (!text) return false;
+  const text = String(args || "").trim();
+  if (!text) {
+    await sendText(env, message.chat.id, "برای ثبت آگاهانه در حافظه، روی پیام بات Reply کن و بنویس: /remember @username توضیح");
+    return true;
+  }
 
-  // Owner replies to the bot and mentions a known member: save the message as a private group-memory note.
+  // Memory is saved only after the owner explicitly uses /remember in reply to the bot.
   const replied = message.reply_to_message;
-  if (!replied?.from?.is_bot) return false;
+  if (!replied?.from?.is_bot) {
+    await sendText(env, message.chat.id, "برای ثبت حافظه، دستور /remember را در پاسخ به پیام بات بفرست.");
+    return true;
+  }
   const mention = text.match(/@([A-Za-z0-9_]{3,})/);
   if (!mention) return false;
   const target = await findKnownMemberByUsername(env, message.chat.id, mention[1]);
@@ -2491,10 +2497,24 @@ async function handleOwnerMemberMemory(env, message) {
   }
 
   const memory = await getMemberMemory(env, message.chat.id, target.userId);
-  const note = text.replace(/@([A-Za-z0-9_]{3,})/g, (whole) => whole).trim();
+  const note = text.replace(/@([A-Za-z0-9_]{3,})/g, "").trim();
+  if (!note) {
+    await sendText(env, message.chat.id, "بعد از منشن، توضیحی هم بنویس تا دقیقاً همان مورد ثبت شود.");
+    return true;
+  }
   memory.notes = [...memory.notes, note].slice(-12);
   await saveMemberMemory(env, message.chat.id, target.userId, memory);
-  await sendText(env, message.chat.id, `🧠 به حافظه‌ام اضافه شد؛ از این به بعد درباره <b>${escapeTelegramHtml(target.displayName || target.firstName || mention[1])}</b> اینو یادم می‌مونه. البته قول نمی‌دم هر وقت فرصت شد ازش استفاده نکنم 😏`);
+  const config = await getGroupConfig(env, message.chat);
+  const profile = normalizeAiToneProfile(config.aiToneProfile);
+  const name = escapeTelegramHtml(target.displayName || target.firstName || mention[1]);
+  const confirmations = {
+    polite: `🧠 نکته‌ای درباره <b>${name}</b> با موفقیت در حافظه ثبت شد.`,
+    casual: `🧠 اوکی، این یکی درباره <b>${name}</b> رفت تو حافظه‌ام؛ ببینیم کِی به کار میاد 😏`,
+    playful: `🧠 ثبت شد! پروندهٔ <b>${name}</b> یه برگ دیگه قطورتر شد. روز مبادا رو یادت نره 😂`,
+    rude: `🧠 ذخیره شد؛ یه سند دیگه علیه <b>${name}</b> بایگانی شد. بعداً نگو چرا رو شد 😈`,
+    unfiltered: `🧠 ثبت شد؛ آرشیو سوتی‌های <b>${name}</b> داره تبدیل به دایرةالمعارف می‌شه 😂`,
+  };
+  await sendText(env, message.chat.id, confirmations[profile] || confirmations.casual);
   return true;
 }
 
@@ -2807,7 +2827,6 @@ async function handleMessage(env, message, updateId = null) {
   );
 
   if (!match) {
-    if (await handleOwnerMemberMemory(env, message)) return;
     if (await handleGroupFeatureText(env, message)) return;
     if (await handleReminderText(env, message)) return;
     await handleInteractionMessage(env, message, updateId);
@@ -2816,6 +2835,11 @@ async function handleMessage(env, message, updateId = null) {
 
   const command = match[1].toLowerCase();
   const args = (match[2] || "").trim();
+
+  if (command === "remember") {
+    await handleOwnerMemberMemory(env, message, args);
+    return;
+  }
 
   if (command === "start" || command === "help") {
     await sendText(
