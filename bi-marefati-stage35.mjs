@@ -3914,7 +3914,8 @@ async function handleMessage(env, message, updateId = null) {
     return;
   }
 
-  // AI provider diagnostic: admin-only, tests each provider independently.  if (command === "aitest") {
+  // AI provider diagnostic: admin-only, tests each provider independently.
+  if (command === "aitest") {
     await runAiDiagnostics(env, chat.id, config);
     return;
   }
