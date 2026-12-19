@@ -529,7 +529,7 @@ const MANAGEIT_DEFAULT_MODEL = "manageit/auto:free";
 const GEMINI_GENERATE_CONTENT_BASE = "https://generativelanguage.googleapis.com/v1beta/models/";
 const GEMINI_DEFAULT_MODEL = "gemini-3.5-flash-lite";
 const GEMINI_MODELS = [
-  { id: "gemini-3.5-flash-lite", name: "Gemini 2.5 Flash-Lite", note: "سبک‌تر و اقتصادی‌تر؛ گزینه پیش‌فرض" },
+  { id: "gemini-3.5-flash-lite", name: "Gemini 3.5 Flash-Lite", note: "سبک‌تر و اقتصادی‌تر؛ گزینه پیش‌فرض" },
   { id: "gemini-3.8-flash", name: "Gemini 3.8 Flash", note: "توانمندتر برای پاسخ‌های پیچیده‌تر" }
 ];
 const PROVIDER_FALLBACK_DELAY_MS = 2200;
