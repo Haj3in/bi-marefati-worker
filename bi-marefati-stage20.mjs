@@ -865,6 +865,7 @@ function manageItModelPickerKeyboard(config, models = MANAGEIT_MODELS, page = 0,
   if (safePage > 0) nav.push({ text: "◀️ قبلی", callback_data: `bm:${showPaid ? "mi_models_paid_page" : "mi_models_page"}:${safePage - 1}` });
   if (start + MANAGEIT_MODEL_PAGE_SIZE < safeModels.length) nav.push({ text: "بعدی ▶️", callback_data: `bm:${showPaid ? "mi_models_paid_page" : "mi_models_page"}:${safePage + 1}` });
   if (nav.length) rows.push(nav);
+  rows.push([{ text: showPaid ? "🆓 نمایش مدل‌های رایگان" : "💳 نمایش مدل‌های پولی", callback_data: showPaid ? "bm:mi_show_free" : "bm:mi_show_paid" }]);
   rows.push([{ text: "🔄 بروزرسانی فهرست مدل‌ها", callback_data: "bm:ai_models_refresh" }]);
   rows.push([{ text: "⬅️ بازگشت به ارائه‌دهنده‌ها", callback_data: "bm:ai_provider" }]);
   return { inline_keyboard: rows };
@@ -3683,7 +3684,7 @@ async function handleCallback(env, query) {
     return;
   }
 
-  if (action === "ai_models" || action.startsWith("ai_models_page:")) {
+  if (action === "ai_models" || action.startsWith("ai_models_page:") || action.startsWith("mi_models_page:") || action.startsWith("mi_models_paid_page:")) {
     if (config.aiProvider === "manageit") {
       const showPaid = action.startsWith("mi_models_paid_page:") || action === "mi_show_paid";
       const pageToken = action.startsWith("mi_models_paid_page:") || action.startsWith("mi_models_page:") ? action.split(":")[1] : "0";
@@ -3708,7 +3709,7 @@ async function handleCallback(env, query) {
     return;
   }
 
-  if (action.startsWith("mi_model:")) {
+  if (action.startsWith("mi_model:") || action.startsWith("mi_paid_model:")) {
     if (!isBotOwner(query.from.id)) {
       await answerCallback(env, query, "فقط ادمین گروه اجازه تغییر مدل را دارد.");
       return;
