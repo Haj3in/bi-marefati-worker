@@ -397,8 +397,7 @@ function mainMenuKeyboard() {
       [
         {
           text: "📅 مناسبت‌ها",
-          callback_data: "bm:events"
-        },
+          callback_data: "bm:events"        },
         {
           text: "📊 وضعیت شمارنده",
           callback_data: "bm:counter"
@@ -797,8 +796,7 @@ function geminiModelPickerKeyboard(config,models,page=0) {
   }]);
   const nav=[];
   if(page>0)nav.push({text:"◀️ قبلی",callback_data:`bm:gemini_models_page:${page-1}`});
-  if(start+OPENROUTER_MODEL_PAGE_SIZE<safe.length)nav.push({text:"بعدی ▶️",callback_data:`bm:gemini_models_page:${page+1}`});
-  if(nav.length)rows.push(nav);
+  if(start+OPENROUTER_MODEL_PAGE_SIZE<safe.length)nav.push({text:"بعدی ▶️",callback_data:`bm:gemini_models_page:${page+1}`});  if(nav.length)rows.push(nav);
   rows.push([{text:"🔄 بروزرسانی فهرست Gemini",callback_data:"bm:ai_models_refresh"}]);
   rows.push([{text:"⬅️ بازگشت به ارائه‌دهنده‌ها",callback_data:"bm:ai_provider"}]);
   return {inline_keyboard:rows};
@@ -1197,8 +1195,7 @@ async function postChatCompletion(url, headers, body, providerName, timeoutMs = 
 
     if (data?.error || choice?.error) {
       const apiError = data.error || choice.error;
-      throw new Error(`${providerName} response contained an error: ${JSON.stringify(apiError).slice(0, 500)}`);
-    }
+      throw new Error(`${providerName} response contained an error: ${JSON.stringify(apiError).slice(0, 500)}`);    }
     if (!answer) {
       const completionTokens = Number(usage?.completion_tokens || usage?.completionTokens || 0);
       const toolCalls = Array.isArray(choice?.message?.tool_calls) ? choice.message.tool_calls.length : 0;
@@ -1597,8 +1594,7 @@ async function runAiDiagnostics(env, chatId, config) {
   await sendText(env, chatId, `<b>نتیجه تست اتصال AI</b>\n\n${body}`);
 }
 
-const MOMENTARY_NICKNAME_COOLDOWN_PREFIX = "momentary-nickname-cooldown:";
-const MOMENTARY_NICKNAME_COOLDOWN_SECONDS = 3 * 24 * 60 * 60;
+const MOMENTARY_NICKNAME_COOLDOWN_PREFIX = "momentary-nickname-cooldown:";const MOMENTARY_NICKNAME_COOLDOWN_SECONDS = 3 * 24 * 60 * 60;
 
 function momentaryNicknameTarget(message) {
   const replied = message?.reply_to_message?.from;
@@ -1997,7 +1993,6 @@ async function maybeReactToMessage(env, message, config) {
     const dailyRuntime = AI_REACTION_DAILY_RUNTIME.get(chatId);
     const currentCount = dailyRuntime?.day === day ? Number(dailyRuntime.count || 0) : 0;
     if (currentCount >= AI_REACTION_DAILY_RUNTIME_LIMIT) return false;
-
     const behavior = AI_BEHAVIOR_MODES[config?.interactionBehaviorMode] || AI_BEHAVIOR_MODES.balanced;
     if (Math.random() >= Math.min(0.42, 0.18 * behavior.reactionMultiplier)) return false;
 
@@ -2397,8 +2392,7 @@ async function beginReminder(env, chat, userId) {
   await saveReminderState(env, chat.id, userId, { step: "title" });
   await sendText(
     env, chat.id,
-    "🔔 <b>یادآوری جدید</b>\nعنوان یادآوری را در یک پیام بفرست.\n\nبرای انصراف بنویس: لغو"
-  );
+    "🔔 <b>یادآوری جدید</b>\nعنوان یادآوری را در یک پیام بفرست.\n\nبرای انصراف بنویس: لغو"  );
 }
 
 async function handleReminderText(env, message, workflowState = undefined) {
@@ -2797,8 +2791,7 @@ async function handleGroupFeatureText(env, message, workflowState = undefined) {
       birthdayState.step = "date";
       birthdayState.year = now.year;
       await saveBirthdayState(env, chat.id, userId, birthdayState);
-      await sendText(env, chat.id,
-        "🎂 <b>تاریخ تولد را بفرست</b>\n\n" +
+      await sendText(env, chat.id,        "🎂 <b>تاریخ تولد را بفرست</b>\n\n" +
         "می‌توانی مستقیم تایپ کنی؛ مثلاً: <code>۱۱ خرداد</code> یا <code>11/3</code>\n" +
         "سال لازم نیست. اگر هم واردش کنی، برای یادآوری فقط روز و ماه ذخیره می‌شود.\n\nبرای انصراف بنویس: لغو");
       return true;
@@ -3197,8 +3190,7 @@ async function handleNicknameCommand(env, config, message, args) {
   }
   const replyUser = message.reply_to_message?.from;
   const nickname = String(args || "").trim().slice(0, 80);
-  if (!replyUser || replyUser.is_bot || !nickname) {
-    await sendText(env, message.chat.id,
+  if (!replyUser || replyUser.is_bot || !nickname) {    await sendText(env, message.chat.id,
       "برای ثبت لقب، روی پیام خود عضو Reply کن و بنویس: <code>/nickname لقب</code>.");
     return true;
   }
@@ -3597,8 +3589,7 @@ async function handleMessage(env, message, updateId = null) {
     return;
   }
 
-  // AI provider diagnostic: admin-only, tests each provider independently.
-  if (command === "aitest") {
+  // AI provider diagnostic: admin-only, tests each provider independently.  if (command === "aitest") {
     await runAiDiagnostics(env, chat.id, config);
     return;
   }
@@ -3997,8 +3988,7 @@ async function handleCallback(env, query) {
     const checkedAt = new Intl.DateTimeFormat("fa-IR", {
       timeZone: TEHRAN_TZ,
       dateStyle: "short",
-      timeStyle: "medium"
-    }).format(now);
+      timeStyle: "medium"    }).format(now);
     const heartbeatMs = heartbeat ? Date.parse(heartbeat) : NaN;
     const heartbeatAgeMinutes = Number.isFinite(heartbeatMs)
       ? Math.max(0, (now.getTime() - heartbeatMs) / 60000)
@@ -4397,8 +4387,7 @@ async function handleCallback(env, query) {
       config.autoReactionsEnabled = config.autoReactionsEnabled === false;
     }
 
-    await saveGroupConfig(env, config);
-    await answerCallback(env, query, "تنظیمات تعامل به‌روزرسانی شد.");
+    await saveGroupConfig(env, config);    await answerCallback(env, query, "تنظیمات تعامل به‌روزرسانی شد.");
     await editCallbackMessage(
       env,
       query,
@@ -4797,8 +4786,7 @@ export default {
           // In economy mode this lets ordinary messages bypass member-registry KV reads/writes.
           try { await requireBoundGroup(env, update.message); } catch (configError) { console.warn("Group config cache warmup failed:", String(configError?.message || configError)); }
           try {
-            await registerKnownMember(env, update.message);
-          } catch (memberError) {
+            await registerKnownMember(env, update.message);          } catch (memberError) {
             // Member discovery must never prevent the bot's existing features from working.
             console.error("Known-member registry update failed:", memberError);
           }
@@ -4830,7 +4818,7 @@ export default {
       return Response.json({
         status: "online",
         bot: "bi-marefati",
-        stage: 32,
+        stage: 34,
         kvEconomyMode: true,
         aiTokenBudgetMode: "compact",
         crossProviderFallbackDefault: false,
@@ -4876,7 +4864,7 @@ export default {
         behaviorModes: Object.keys(AI_BEHAVIOR_MODES),
         aiAnalyticsDashboard: true,
         dailyAnalyticsPrivacySafe: true,
-        autoParticipationDefault: true,
+        autoParticipationDefault: false,
         autoParticipationChanceOptions: AI_AUTO_REPLY_CHANCES,
         autoParticipationMaxAttemptsPerGroupPerDay: AI_AUTO_GROUP_DAILY_LIMIT,
         randomMessagesPerDayOptions: [0, 5, 7, 10],
