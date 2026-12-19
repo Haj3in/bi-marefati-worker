@@ -121,6 +121,7 @@ const DEFAULT_GROUP_CONFIG = {
   smartParticipationEnabled: true,
   autoReactionsEnabled: true,
   interactionBehaviorMode: "balanced",
+  kvMode: "full",
   botUserId: null,
   botUsername: null,
   schemaVersion: 2
@@ -180,8 +181,13 @@ function normalizeAiProviderConfig(config) {
   config.smartParticipationEnabled = config.smartParticipationEnabled !== false;
   config.autoReactionsEnabled = config.autoReactionsEnabled !== false;
   config.interactionBehaviorMode = ["balanced", "social", "quiet"].includes(config.interactionBehaviorMode) ? config.interactionBehaviorMode : "balanced";
+  config.kvMode = config.kvMode === "economy" ? "economy" : "full";
   return config;
 }
+
+const GROUP_CONFIG_RUNTIME_CACHE = new Map();
+const AI_ECONOMY_DAILY_RUNTIME = new Map();
+const GROUP_CONFIG_CACHE_TTL_MS = 5 * 60 * 1000;
 
 async function getGroupConfig(env, chat) {
   const key = groupKey(chat.id);
@@ -239,6 +245,7 @@ async function saveGroupConfig(env, config) {
     groupKey(config.chatId),
     JSON.stringify(config)
   );
+  GROUP_CONFIG_RUNTIME_CACHE.set(String(config.chatId), { config: { ...config }, expiresAt: Date.now() + GROUP_CONFIG_CACHE_TTL_MS });
 }
 
 async function listGroupConfigs(env) {
@@ -912,6 +919,7 @@ function interactionKeyboard(config) {
       [{ text: `🧠 هوشمندی مشارکت: ${onOff(config.smartParticipationEnabled !== false)}`, callback_data: "bm:interaction_toggle_smart" }],
       [{ text: `✨ واکنش ایموجی: ${onOff(config.autoReactionsEnabled !== false)}`, callback_data: "bm:interaction_toggle_reactions" }],
       [{ text: `🎛 حالت رفتاری: ${(AI_BEHAVIOR_MODES[config.interactionBehaviorMode] || AI_BEHAVIOR_MODES.balanced).label}`, callback_data: "bm:behavior_mode" }],
+      [{ text: `💾 مصرف KV: ${config.kvMode === "economy" ? "🪙 اقتصادی" : "⚡ کامل"}`, callback_data: "bm:kv_mode" }],
       [{ text: "📈 آمار هوش مصنوعی", callback_data: "bm:ai_analytics" }],
       [{ text: `🔌 ارائه‌دهنده: ${providerLabel(provider)}`, callback_data: "bm:ai_provider" }],
       [{ text: `🧠 تغییر مدل: ${compactModelName(activeModel, 42)}`, callback_data: "bm:ai_models" }],
@@ -940,11 +948,13 @@ function interactionSettingsText(config) {
     `مشارکت خودجوش: ${auto ? "🟢 روشن" : "🔴 خاموش"}`,
     `سرویس اصلی: <b>${providerLabel(provider)}</b>`,
     `مدل: <code>${escapeTelegramHtml(model)}</code>`,
+    `مصرف KV: <b>${config.kvMode === "economy" ? "🪙 اقتصادی" : "⚡ کامل"}</b>`,
     `سبک ادبیات: <b>${AI_TONE_PROFILES[normalizeAiToneProfile(config.aiToneProfile)].label}</b>`,
     "",
     "📣 منشن و Reply برای پاسخ مستقیم استفاده می‌شود و سهمیه خودجوش را مصرف نمی‌کند.",
     `🗣 مشارکت خودجوش: احتمال ${Math.round(Number(config.autoParticipationChance || AI_AUTO_DEFAULT_REPLY_CHANCE) * 100)}٪؛ سقف ${AI_AUTO_GROUP_DAILY_LIMIT} بررسی روزانه. پیام‌های بی‌ربط همچنان نادیده گرفته می‌شوند.`,
     `🎲 پیام‌های شروع‌شده از طرف خود بات: ${Number(config.randomMessagesPerDay ?? 5)} بار در روز، در زمان‌های پراکنده تهران.`,
+    `💾 حالت اقتصادی KV: ${config.kvMode === "economy" ? "فعال؛ آمار و ثبت‌های موقت تعاملات در حافظه نگهداری می‌شوند و پیام‌های عادی کمتر به KV مراجعه می‌کنند." : "خاموش؛ قابلیت‌های ماندگار و داشبورد آماری فعال‌اند."}`,
     `🧠 هوشمندی مشارکت: ${config.smartParticipationEnabled === false ? "خاموش؛ فقط احتمال پایه بررسی می‌شود" : "روشن؛ زمان ورود، فعالیت اخیر و سکوت هوشمند در نظر گرفته می‌شود"}. ضدتکرار هم فعال است.`,
     `✨ واکنش ایموجی: ${reactions ? "روشن؛ فقط روی پیام‌های دارای نشانهٔ احساسی و با فاصلهٔ زمانی" : "خاموش"}.`,
     `🎛 حالت رفتاری: <b>${behaviorMode.label}</b> (روی احتمال مشارکت، مکث و تعداد واکنش‌ها اثر دارد).`,
@@ -1609,7 +1619,7 @@ function getTehranDayKey(now = new Date()) {
 
 async function runScheduledRandomMessage(env, config, now) {
   const target = Number(config.randomMessagesPerDay);
-  if (config.interactionEnabled === false || ![5, 7, 10].includes(target)) return;
+  if (config.kvMode === "economy" || config.interactionEnabled === false || ![5, 7, 10].includes(target)) return;
   const local = tehranParts(now);
   const minute = local.hour * 60 + local.minute;
   if (minute < 480 || minute >= 1380) return;
@@ -1763,11 +1773,11 @@ async function maybeReactToMessage(env, message, config) {
     await telegram(env, "setMessageReaction", { chat_id: message.chat.id, message_id: message.message_id, reaction: [{ type: "emoji", emoji }] });
     AI_REACTION_DAILY_RUNTIME.set(chatId, { day, count: currentCount + 1 });
     AI_LAST_BOT_ACTIVITY.set(chatId, now);
-    await incrementDailyAIAnalytics(env, chatId, "reactions");
+    if (config.kvMode !== "economy") await incrementDailyAIAnalytics(env, chatId, "reactions");
     return true;
   } catch (error) {
     AI_REACTION_BLOCKED_UNTIL.set(chatId, now + 10 * 60 * 1000);
-    try { await incrementDailyAIAnalytics(env, chatId, "reactionErrors"); } catch (analyticsError) { console.warn("Reaction error analytics save failed:", String(analyticsError?.message || analyticsError)); }
+    if (config.kvMode !== "economy") { try { await incrementDailyAIAnalytics(env, chatId, "reactionErrors"); } catch (analyticsError) { console.warn("Reaction error analytics save failed:", String(analyticsError?.message || analyticsError)); } }
     console.warn("Telegram message reaction was not accepted; pausing reactions temporarily:", { chatId, messageId: message.message_id, error: String(error?.message || error).slice(0, 250) });
     return false;
   }
@@ -1819,7 +1829,8 @@ function isEligibleForAutoParticipation(message) {
 }
 
 async function runInteractionAI(env, message, updateId, config, mode) {
-  if (updateId !== null && updateId !== undefined) {
+  const economyMode = config.kvMode === "economy";
+  if (!economyMode && updateId !== null && updateId !== undefined) {
     const dedupKey = `${INTERACTION_UPDATE_PREFIX}${updateId}`;
     if (await env.DB.get(dedupKey)) return true;
     await env.DB.put(dedupKey, "1", { expirationTtl: 604800 });
@@ -1827,10 +1838,16 @@ async function runInteractionAI(env, message, updateId, config, mode) {
 
   const tehranDay = getTehranDayKey();
   const analyticsKey = `${AI_AUTO_DAILY_GROUP_PREFIX}${message.chat.id}:${tehranDay}`;
-  const rawStats = await env.DB.get(analyticsKey, "json");
-  const stats = rawStats && typeof rawStats === "object" && rawStats.day === tehranDay
-    ? { autoAttempts: 0, directCalls: 0, replies: 0, noReplies: 0, errors: 0, antiRepeatSuppressions: 0, reactions: 0, reactionErrors: 0, replyHashes: [], ...rawStats }
-    : { day: tehranDay, autoAttempts: Number(rawStats) || 0, directCalls: 0, replies: 0, noReplies: 0, errors: 0, antiRepeatSuppressions: 0, reactions: 0, reactionErrors: 0, replyHashes: [] };
+  let stats;
+  if (economyMode) {
+    const runtimeKey = `${message.chat.id}:${tehranDay}`;
+    stats = AI_ECONOMY_DAILY_RUNTIME.get(runtimeKey) || { day: tehranDay, autoAttempts: 0, directCalls: 0, replies: 0, noReplies: 0, errors: 0, antiRepeatSuppressions: 0, reactions: 0, reactionErrors: 0, replyHashes: [] };
+  } else {
+    const rawStats = await env.DB.get(analyticsKey, "json");
+    stats = rawStats && typeof rawStats === "object" && rawStats.day === tehranDay
+      ? { autoAttempts: 0, directCalls: 0, replies: 0, noReplies: 0, errors: 0, antiRepeatSuppressions: 0, reactions: 0, reactionErrors: 0, replyHashes: [], ...rawStats }
+      : { day: tehranDay, autoAttempts: Number(rawStats) || 0, directCalls: 0, replies: 0, noReplies: 0, errors: 0, antiRepeatSuppressions: 0, reactions: 0, reactionErrors: 0, replyHashes: [] };
+  }
 
   if (mode === "auto") {
     if (stats.autoAttempts >= AI_AUTO_GROUP_DAILY_LIMIT) {
@@ -1854,7 +1871,7 @@ async function runInteractionAI(env, message, updateId, config, mode) {
     }
 
     if (!replyText) { stats.noReplies += 1; return true; }
-    if (mode === "auto" && (stats.replyHashes.includes(aiReplyFingerprint(replyText)) || isRecentRepeatedAIReply(message.chat.id, replyText))) {
+    if (mode === "auto" && ((!economyMode && stats.replyHashes.includes(aiReplyFingerprint(replyText))) || isRecentRepeatedAIReply(message.chat.id, replyText))) {
       stats.antiRepeatSuppressions += 1;
       stats.noReplies += 1;
       console.log("AI spontaneous reply suppressed as a recent repeat", { chatId: message.chat.id });
@@ -1865,7 +1882,7 @@ async function runInteractionAI(env, message, updateId, config, mode) {
     await sendText(env, message.chat.id, replyText, extra);
     stats.replies += 1;
     stats.lastReplyAt = new Date().toISOString();
-    if (mode === "auto") stats.replyHashes = [...(Array.isArray(stats.replyHashes) ? stats.replyHashes : []), aiReplyFingerprint(replyText)].slice(-AI_RECENT_REPLY_LIMIT);
+    if (mode === "auto" && !economyMode) stats.replyHashes = [...(Array.isArray(stats.replyHashes) ? stats.replyHashes : []), aiReplyFingerprint(replyText)].slice(-AI_RECENT_REPLY_LIMIT);
     AI_LAST_BOT_ACTIVITY.set(String(message.chat.id), Date.now());
     return true;
   } catch (error) {
@@ -1873,8 +1890,14 @@ async function runInteractionAI(env, message, updateId, config, mode) {
     console.error("AI interaction delivery failed:", String(error?.message || error));
     return true;
   } finally {
-    try { await env.DB.put(analyticsKey, JSON.stringify(stats), { expirationTtl: 172800 }); }
-    catch (analyticsError) { console.error("AI analytics save failed:", String(analyticsError?.message || analyticsError)); }
+    if (economyMode) {
+      const runtimeKey = `${message.chat.id}:${tehranDay}`;
+      AI_ECONOMY_DAILY_RUNTIME.set(runtimeKey, stats);
+      if (AI_ECONOMY_DAILY_RUNTIME.size > 1000) AI_ECONOMY_DAILY_RUNTIME.delete(AI_ECONOMY_DAILY_RUNTIME.keys().next().value);
+    } else {
+      try { await env.DB.put(analyticsKey, JSON.stringify(stats), { expirationTtl: 172800 }); }
+      catch (analyticsError) { console.error("AI analytics save failed:", String(analyticsError?.message || analyticsError)); }
+    }
   }
 }
 async function handleInteractionMessage(env, message, updateId = null) {
@@ -2941,6 +2964,8 @@ async function registerKnownMember(env, message) {
   if (!isRegisterableMemberMessage(message)) return false;
 
   const chatId = message.chat.id;
+  const cachedConfig = GROUP_CONFIG_RUNTIME_CACHE.get(String(chatId));
+  if (cachedConfig && cachedConfig.expiresAt > Date.now() && cachedConfig.config.kvMode === "economy") return false;
   // Only maintain the member registry for groups connected with /bind.
   if (!(await env.DB.get(groupKey(chatId)))) return false;
 
@@ -3038,16 +3063,18 @@ function helpMessage() {
 
 async function requireBoundGroup(env, message) {
   const chat = message.chat;
-
-  if (!chat || !["group", "supergroup"].includes(chat.type)) {
-    return null;
-  }
-
-  const config = await getGroupConfig(env, chat);
-  const exists = await env.DB.get(groupKey(chat.id));
-
-  if (!exists) return null;
-
+  if (!chat || !["group", "supergroup"].includes(chat.type)) return null;
+  const id = String(chat.id);
+  const cached = GROUP_CONFIG_RUNTIME_CACHE.get(id);
+  if (cached && cached.expiresAt > Date.now()) return { ...cached.config };
+  const saved = await env.DB.get(groupKey(chat.id), "json");
+  if (!saved) { GROUP_CONFIG_RUNTIME_CACHE.delete(id); return null; }
+  const config = normalizeAiProviderConfig({ ...DEFAULT_GROUP_CONFIG, ...saved, chatId: chat.id,
+    botManagerIds: Array.isArray(saved.botManagerIds) ? saved.botManagerIds.map(String) : [],
+    nicknamePermissionMode: saved.nicknamePermissionMode === "all" ? "all" : "admins",
+    autoParticipationEnabled: saved.autoParticipationSettingsVersion === 1 ? saved.autoParticipationEnabled === true : true,
+    autoParticipationSettingsVersion: 1 });
+  GROUP_CONFIG_RUNTIME_CACHE.set(id, { config: { ...config }, expiresAt: Date.now() + GROUP_CONFIG_CACHE_TTL_MS });
   return config;
 }
 
@@ -3744,6 +3771,16 @@ async function handleCallback(env, query) {
   }
 
   // Personality and interaction settings
+  if (action === "kv_mode") {
+    if (!isBotOwner(query.from.id, env)) { await answerCallback(env, query, "فقط مالک بات می‌تواند حالت مصرف KV را تغییر دهد."); return; }
+    const economy = config.kvMode !== "economy";
+    config.kvMode = economy ? "economy" : "full";
+    await saveGroupConfig(env, config);
+    await answerCallback(env, query, economy ? "حالت اقتصادی فعال شد؛ مصرف KV تعاملات کاهش می‌یابد." : "حالت کامل فعال شد؛ آمار و ذخیره‌سازی ماندگار تعاملات دوباره فعال‌اند.");
+    await editCallbackMessage(env, query, interactionSettingsText(config), interactionKeyboard(config));
+    return;
+  }
+
   if (action === "interaction") {
     await answerCallback(env, query);
     await editCallbackMessage(
@@ -4397,7 +4434,9 @@ export default {
       return Response.json({
         status: "online",
         bot: "bi-marefati",
-        stage: 28,
+        stage: 29,
+        kvEconomyMode: true,
+        kvEconomyModeDescription: "Caches group configuration in Worker memory; disables persistent interaction analytics/dedup and member registry writes; disables scheduled random messages in economy mode.",
         ownerAccessControl: true,
         perMemberMemory: true,
         ownerNicknameManagement: true,
