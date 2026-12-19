@@ -208,7 +208,7 @@ async function getGroupConfig(env, chat) {
       // Preserve explicit admin choices for spontaneous participation.
       autoParticipationEnabled: saved.autoParticipationSettingsVersion === 1
         ? saved.autoParticipationEnabled === true
-        : true,
+        : DEFAULT_GROUP_CONFIG.autoParticipationEnabled,
       autoParticipationSettingsVersion: 1
     });
     return config;
@@ -225,7 +225,7 @@ async function getGroupConfig(env, chat) {
       title: chat.title || null,
       autoParticipationEnabled: legacy.autoParticipationSettingsVersion === 1
         ? legacy.autoParticipationEnabled === true
-        : true,
+        : DEFAULT_GROUP_CONFIG.autoParticipationEnabled,
       autoParticipationSettingsVersion: 1,
       schemaVersion: 2
     });
@@ -2878,7 +2878,7 @@ async function handleBirthdayEventCallback(env, query, action, config) {
 async function sendDueBirthdaysAndEvents(env, configs, now) {
   const local = jalaliParts(now, TEHRAN_TZ);
   const clock = tehranParts(now);
-  if (clock.hour !== GROUP_NOTICE_HOUR || clock.minute >= 10) return;
+  if (clock.hour < GROUP_NOTICE_HOUR) return; // once-per-day KV marker prevents repeat checks after the first pass
 
   const dateKey = `${local.year}-${String(local.month).padStart(2, "0")}-${String(local.day).padStart(2, "0")}`;
   const label = jalaliDateLabel(local.year, local.month, local.day);
