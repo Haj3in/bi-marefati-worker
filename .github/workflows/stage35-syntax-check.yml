@@ -1,0 +1,15 @@
+name: Stage 35 syntax validation
+on:
+  push:
+    branches:
+      - stage35-ai-queue
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check Stage 35 module syntax
+        run: node --check bi-marefati-stage35.mjs
