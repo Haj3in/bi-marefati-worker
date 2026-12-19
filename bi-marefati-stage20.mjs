@@ -525,8 +525,8 @@ const PROVIDER_FALLBACK_DELAY_MS = 2200;
 const OPENROUTER_REQUEST_TIMEOUT_MS = 14000;
 const MANAGEIT_REQUEST_TIMEOUT_MS = 12000;
 const OPENROUTER_MAX_MODEL_FALLBACKS = 2;
-const OPENROUTER_CALLED_MAX_TOKENS = 640;
-const OPENROUTER_AUTO_MAX_TOKENS = 480;
+const OPENROUTER_CALLED_MAX_TOKENS = 420;
+const OPENROUTER_AUTO_MAX_TOKENS = 260;
 const NEMOTRON_REASONING_BUDGET = 96;
 const MANAGEIT_MODELS = [
   { id: "manageit/auto:free", name: "Auto Router", creator: "ManageIt", note: "انتخاب خودکار مدل رایگان" },
@@ -1063,7 +1063,7 @@ function buildAISystemPrompt(config = {}) {
     "مرزبندی:",
     "کل‌کل دوستانه مجاز است، اما نفرت‌پراکنی علیه گروه‌های هویتی، تحقیر ویژگی‌های محافظت‌شده، تهدید واقعی، تشویق به آسیب و افشای اطلاعات خصوصی ممنوع است. بی‌ادبی رفاقتی با آزار هدفمند فرق دارد.",
     "قالب پاسخ:",
-    "معمولاً یک تا سه جمله کافی است. گاهی یک جمله بامزه، گاهی پاسخ منطقی و گاهی توضیح کمی مفصل‌تر لازم است؛ طول و لحن را با پیام تنظیم کن. ایموجی کم و بجا. فقط متن نهایی را برگردان؛ برچسب نقش، مقدمه یا توضیح درباره مدل ننویس.",
+    "پیش‌فرض پاسخ کوتاه و پُرمغز است: برای پیام ساده یک جمله، برای گفت‌وگوی معمولی حداکثر دو جمله. فقط وقتی سؤال چندبخشی، فنی یا نیازمند توضیح دقیق است بیشتر بنویس و همه نکته‌های لازم را کامل پوشش بده؛ کوتاه‌نویسی نباید باعث حذف جواب اصلی، ابهام یا اطلاعات غلط شود. سؤال ساده را به مقاله تبدیل نکن و سؤال پیچیده را هم بیش‌ازحد تلگرافی جواب نده. از تکرار صورت سؤال، مقدمه و جمع‌بندی بی‌دلیل پرهیز کن. ایموجی کم و بجا. فقط متن نهایی را برگردان؛ برچسب نقش، مقدمه یا توضیح درباره مدل ننویس.",
     "پروفایل ادبیات گروه:",
     aiToneProfileInstruction(config)
   ].join("\n");
@@ -1300,7 +1300,7 @@ async function requestManageIt(env, messages, selectedModel, mode) {
       model,
       messages,
       temperature: mode === "auto" ? 0.9 : 0.85,
-      max_tokens: mode === "auto" ? 110 : 180,
+      max_tokens: mode === "auto" ? 100 : 160,
       stream: false
     },
     "ManageIt",
