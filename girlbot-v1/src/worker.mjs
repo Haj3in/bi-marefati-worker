@@ -1,5 +1,5 @@
 import { generateReply } from "./ai.mjs";
-import { PERSONALITY_MODES, normalizeMode } from "./personality.mjs";
+import { PERSONALITY_VERSION, PERSONALITY_MODES, normalizeMode } from "./personality.mjs";
 import {
   answerCallback,
   getBotIdentity,
@@ -19,6 +19,7 @@ export default {
       return jsonResponse({
         status: "ok",
         project: "girlbot-v1",
+        personalityVersion: PERSONALITY_VERSION,
         telegramTokenConfigured: Boolean(env.BOT_TOKEN),
         webhookSecretConfigured: Boolean(env.TELEGRAM_WEBHOOK_SECRET),
         openRouterConfigured: Boolean(env.OPENROUTER_API_KEY),
