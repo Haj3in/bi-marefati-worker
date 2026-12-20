@@ -28,7 +28,7 @@ The example configuration starts with:
 
 The Gemini model list is obtained from Google's GET /v1beta/models endpoint. Only entries whose supportedGenerationMethods include generateContent are offered, because this Worker currently uses that generation method. The model metadata's baseModelId is used as the model ID when available.
 
-The OpenRouter catalog is obtained from GET /api/v1/models?output_modalities=text&limit=300 and narrowed to models that expose the chat-completions endpoint.
+The OpenRouter catalog is obtained from GET /api/v1/models?output_modalities=text and narrowed to models that expose the chat-completions endpoint.
 
 A model appearing in a provider's catalog does not guarantee that the account/key is entitled to call it, that it is currently available, or that it is free. Google account tier and model-specific eligibility still apply. OpenRouter paid models can incur charges; the model menu marks zero-priced catalog entries with 🆓 and priced entries with 💳.
 
