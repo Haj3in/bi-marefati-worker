@@ -3958,8 +3958,12 @@ async function handleMessage(env, message, updateId = null) {
     return;
   }
 
-  // AI provider diagnostic: admin-only, tests each provider independently.
+  // Provider diagnostics reveal service availability; keep them owner-only.
   if (command === "aitest") {
+    if (!isBotOwner(message.from.id, env)) {
+      await sendText(env, chat.id, "⛔ آزمایش سرویس‌های هوش مصنوعی فقط در اختیار مالک بات است.");
+      return;
+    }
     await runAiDiagnostics(env, chat.id, config);
     return;
   }
