@@ -104,7 +104,7 @@ function buildUserContent(text, replyContext, speakerName, replyAuthorName, chat
 }
 
 function cleanContextValue(value, limit) {
-  return String(value || "").replace(/[\\r\\n]+/g, " ").trim().slice(0, limit);
+  return String(value || "").replace(/[\r\n]+/g, " ").trim().slice(0, limit);
 }
 
 function extractText(content) {
