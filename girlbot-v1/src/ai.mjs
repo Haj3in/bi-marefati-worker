@@ -9,7 +9,7 @@ export async function generateReply(env, input) {
 
   const model = String(env.AI_MODEL || "openrouter/free").trim();
   const mode = normalizeMode(input.mode);
-  const maxTokens = clampInteger(env.AI_MAX_TOKENS, 1100, 350, 1600);
+  const maxTokens = clampInteger(env.AI_MAX_TOKENS, 1300, 350, 2000);
   const temperature = clampNumber(env.AI_TEMPERATURE, 0.88, 0.5, 1.15);
 
   const requestBody = {
