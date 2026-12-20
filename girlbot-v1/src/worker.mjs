@@ -142,7 +142,12 @@ async function handleMessage(env, message) {
     const answer = await generateReply(env, {
       mode: settings.mode,
       text: cleanText || text,
-      replyContext
+      replyContext,
+      speakerName: getTelegramDisplayName(message.from),
+      replyAuthorName: message.reply_to_message
+        ? getTelegramDisplayName(message.reply_to_message.from)
+        : "",
+      chatType: message.chat.type
     });
     await sendText(env, message.chat.id, answer, {
       replyToMessageId: message.message_id,
@@ -191,6 +196,19 @@ async function handleCallback(env, query) {
     text: "حال‌وهوای فعلی من: " + PERSONALITY_MODES[selected].label + "\nهر وقت خواستی می‌تونی عوضش کنی 🌷",
     reply_markup: settingsKeyboard(selected)
   });
+}
+
+function getTelegramDisplayName(user) {
+  if (!user || typeof user !== "object") return "";
+  const fullName = [user.first_name, user.last_name]
+    .filter(value => typeof value === "string" && value.trim())
+    .join(" ")
+    .trim();
+  if (fullName) return fullName.slice(0, 100);
+  if (typeof user.username === "string" && user.username.trim()) {
+    return "@" + user.username.replace(/^@/, "").slice(0, 80);
+  }
+  return "";
 }
 
 async function shouldRespond(env, message) {
