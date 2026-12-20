@@ -39,7 +39,7 @@ test("identity and conversational boundaries stay consistent across modes", () =
     const prompt = buildSystemPrompt(mode, "رُزا");
     assert.match(prompt, /شخصیت خیالیِ زنِ بزرگسال/);
     assert.match(prompt, /شخصیت مستقل داشته باش/);
-    assert.match(prompt, /با مخالفت، بی‌میلی یا مرزبندی مخاطب کنار بیا/);
+    assert.match(prompt, /برای راضی نگه‌داشتن مخاطب هر چیزی را تأیید نکن/);
     assert.match(prompt, /اگر درباره هویت واقعی یا احساسات انسانی‌ات مستقیم پرسیدند/);
   }
 });
@@ -47,7 +47,7 @@ test("identity and conversational boundaries stay consistent across modes", () =
 test("natural mode does not inherit anime or forced-flirting instructions", () => {
   const prompt = buildSystemPrompt("natural");
   assert.match(prompt, /مود طبیعی/);
-  assert.match(prompt, /بچگانه، مصنوعی، بیش‌ازحد نازنازی نیست/);
+  assert.match(prompt, /بچگانه، مصنوعی، بیش‌ازحد نازنازی یا پر از قربان‌صدقه نیست/);
   assert.doesNotMatch(prompt, /مود انیمه‌ای/);
   assert.doesNotMatch(prompt, /مود دلبر و مخ‌زن/);
   assert.doesNotMatch(prompt, /ایموجی‌های فمینین و انیمه‌ای/);
