@@ -28,7 +28,9 @@ Intentionally excluded:
 - src/worker.mjs — webhook, commands, mode settings, message routing.
 - src/telegram.mjs — minimal Telegram Bot API helpers.
 - src/ai.mjs — OpenRouter adapter and request controls.
-- src/personality.mjs — base identity and four mode instructions.
+- src/personality.mjs — versioned identity, four mode prompts, and Persian style examples.
+- src/personality/evaluation-cases.mjs — 28 scenario fixtures across the four modes.
+- docs/personality-design.md — persona specification and manual quality rubric.
 - wrangler.toml.example — independent Worker and KV configuration template.
 - tests/ — initial prompt and Worker smoke tests.
 
@@ -73,12 +75,12 @@ Run the dependency-free smoke tests from this directory:
 - For group mode changes, add this bot as a Telegram group administrator so Telegram can verify the clicking member’s administrator status. No extra group permissions are intentionally used.
 - Do not deploy this Worker using the production bot's token.
 - The initial Natural prompt is a foundation. The next stage will develop and evaluate the character in depth.
-- The four modes are wired into the settings UI, but their final personality prompts and regression tests are not complete yet.
+- The four modes are wired into the settings UI. Stage 2 includes prompt regression tests and 28 evaluation scenarios; those scenarios still require live model evaluation to judge actual response quality.
 - Do not deploy until the separate bot token, KV namespace, secrets, webhook, and tests are ready.
 
 ## Next stages
 
-Stage 2: professional personality design, natural Persian dialogue, detailed mode behaviors, example-based testing, and prompt regression tests.
+Stage 2 (current): professional personality design, natural Persian dialogue, detailed mode behaviors, example-based tests, and a 28-case evaluation set.
 
 Stage 3: short conversation context, member-specific memory, and social continuity with privacy-aware storage.
 
