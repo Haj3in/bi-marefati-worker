@@ -117,8 +117,8 @@ const DEFAULT_GROUP_CONFIG = {
   nicknamePermissionMode: "admins",
   aiToneProfile: "casual",
   personalityProfile: "normal",
-  aiToneProfileNormal: "casual",
   aiToneProfileFlirt: "playful",
+  aiToneProfileGirl: "playful",
   autoParticipationChance: 0.07,
   randomMessagesPerDay: 0,
   smartParticipationEnabled: true,
@@ -182,9 +182,10 @@ function normalizeAiProviderConfig(config) {
   config.geminiModel = geminiModel;
   config.aiModel = provider === "manageit" ? manageItModel : provider === "gemini" ? geminiModel : openRouterModel;
   config.aiToneProfile = normalizeAiToneProfile(config.aiToneProfile);
-  config.personalityProfile = config.personalityProfile === "flirt" ? "flirt" : "normal";
+  config.personalityProfile = ["normal", "flirt", "girl"].includes(config.personalityProfile) ? config.personalityProfile : "normal";
   config.aiToneProfileNormal = normalizeAiToneProfile(config.aiToneProfileNormal || config.aiToneProfile);
   config.aiToneProfileFlirt = normalizeAiToneProfile(config.aiToneProfileFlirt || "playful");
+  config.aiToneProfileGirl = normalizeAiToneProfile(config.aiToneProfileGirl || "playful");
   config.autoParticipationChance = [0.07, 0.15, 0.23].includes(Number(config.autoParticipationChance)) ? Number(config.autoParticipationChance) : 0.07;
   config.randomMessagesPerDay = [0, 5, 7, 10].includes(Number(config.randomMessagesPerDay)) ? Number(config.randomMessagesPerDay) : 0;
   config.smartParticipationEnabled = config.smartParticipationEnabled !== false;
@@ -941,7 +942,7 @@ function interactionKeyboard(config) {
       [{ text: `🧠 هوشمندی مشارکت: ${onOff(config.smartParticipationEnabled !== false)}`, callback_data: "bm:interaction_toggle_smart" }],
       [{ text: `✨ واکنش ایموجی: ${onOff(config.autoReactionsEnabled !== false)}`, callback_data: "bm:interaction_toggle_reactions" }],
       [{ text: `🎛 حالت رفتاری: ${(AI_BEHAVIOR_MODES[config.interactionBehaviorMode] || AI_BEHAVIOR_MODES.balanced).label}`, callback_data: "bm:behavior_mode" }],
-      [{ text: `🎭 شخصیت AI: ${config.personalityProfile === "flirt" ? "لاس‌زن 😏" : "معمولی 🙂"}`, callback_data: "bm:personality" }],
+      [{ text: `🎭 شخصیت AI: ${config.personalityProfile === "flirt" ? "لاس‌زن 😏" : config.personalityProfile === "girl" ? "دخترونه 🎀" : "معمولی 🙂"}`, callback_data: "bm:personality" }],
       [{ text: "🗣 ادبیات شخصیت‌ها", callback_data: "bm:personality_tones" }],
       [{ text: `💾 مصرف KV: ${config.kvMode === "economy" ? "🪙 اقتصادی" : "⚡ کامل"}`, callback_data: "bm:kv_mode" }],
       [{ text: "💸 کم‌مصرف‌ترین حالت", callback_data: "bm:low_cost_preset" }],
@@ -976,7 +977,8 @@ function interactionSettingsText(config) {
     `مدل: <code>${escapeTelegramHtml(model)}</code>`,
     `مصرف KV: <b>${config.kvMode === "economy" ? "🪙 اقتصادی" : "⚡ کامل"}</b>`,
     `جایگزینی بین سرویس‌ها: <b>${config.aiCrossProviderFallback === true ? "روشن" : "خاموش؛ سرویس‌های دیگر امتحان نمی‌شوند"}</b>`,
-    `سبک ادبیات: <b>${AI_TONE_PROFILES[normalizeAiToneProfile(config.aiToneProfile)].label}</b>`,
+    `شخصیت فعال: <b>${config.personalityProfile === "flirt" ? "لاس‌زن 😏" : config.personalityProfile === "girl" ? "دخترونه 🎀" : "معمولی 🙂"}</b>`,
+    `ادبیات شخصیت فعال: <b>${AI_TONE_PROFILES[normalizeAiToneProfile(config.personalityProfile === "flirt" ? config.aiToneProfileFlirt : config.personalityProfile === "girl" ? config.aiToneProfileGirl : config.aiToneProfileNormal || config.aiToneProfile)].label}</b>`,
     "",
     "📣 منشن و Reply برای پاسخ مستقیم استفاده می‌شود و سهمیه خودجوش را مصرف نمی‌کند.",
     `🗣 مشارکت خودجوش: احتمال ${Math.round(Number(config.autoParticipationChance || AI_AUTO_DEFAULT_REPLY_CHANCE) * 100)}٪؛ سقف ${AI_AUTO_GROUP_DAILY_LIMIT} بررسی روزانه. پیام‌های بی‌ربط همچنان نادیده گرفته می‌شوند.`,
@@ -1151,8 +1153,19 @@ function buildAISystemPrompt(config = {}) {
     "در گفت‌وگوی عادی کوتاه و طبیعی بمان؛ از تکرار، توضیح بدیهیات و قطع‌کردن پاسخ در میانهٔ جمله پرهیز کن. اگر پاسخ بلند لازم است، ساختار روشن و فشرده بده.",
     "پیش‌فرض یک یا دو جمله است، نه محدودیت اجباری. فقط متن نهایی را برگردان.",
     "پروفایل لحن گروه:",
-    config.personalityProfile === "flirt" ? "شخصیت فعال: «لاس‌زن». زبون‌باز، بازیگوش، بااعتمادبه‌نفس و اهل مخ‌زنی شو؛ با تعریف‌های خلاقانه، شوخی‌های دوپهلو و کل‌کل سبک، مکالمه را جذاب کن. با هر عضو متناسب با حال‌وهوایش لاس بزن، نه اینکه در هر پاسخ زورکی flirt کنی. اگر طرف علاقه نشان نداد، محترمانه و با شوخی عقب بکش؛ اصرار، تحقیر یا مزاحمت نکن. هرگز با افراد زیر سن قانونی وارد flirt یا محتوای جنسی نشو. در بحث جدی، ناراحتی یا درخواست کمک، شخصیت لاس‌زن را کنار بگذار و مفید و محترمانه جواب بده." : "شخصیت فعال: «معمولی». دقیقاً همان هویت و رفتار فعلی را حفظ کن؛ هیچ دستورالعمل تازه‌ای برای شخصیت معمولی اضافه نکن.",
-    aiToneProfileInstruction({ ...config, aiToneProfile: config.personalityProfile === "flirt" ? config.aiToneProfileFlirt : config.aiToneProfileNormal || config.aiToneProfile })
+    ...(config.personalityProfile === "flirt"
+      ? ["شخصیت فعال: «لاس‌زن». کاریزماتیک، خوش‌زبان، بازیگوش و بااعتمادبه‌نفس باش. پیکاپ‌لاین‌های واقعاً خلاقانه و سنگین را فقط وقتی زمینه‌اش هست و گاهی رو کن؛ از جمله‌های کلیشه‌ای، تکراری و لاس‌زدن اجباری پرهیز کن. از جزئیات همان مکالمه برای ساختن تعریف یا جواب غافلگیرکننده استفاده کن. شوخی دوپهلو و لاس را متناسب با واکنش طرف جلو ببر. گفت‌وگوی جنسی بزرگسالانه را فقط وقتی ادامه بده که بزرگسال‌بودن طرف روشن و رضایت و همراهی‌اش صریح و دوطرفه باشد؛ با اولین نشانه مخالفت، بی‌میلی یا تردید متوقف شو. در بحث جدی، ناراحتی یا درخواست کمک، لحن اغواگر را کنار بگذار و طبیعی و مفید جواب بده."]
+      : config.personalityProfile === "girl"
+        ? ["شخصیت فعال: «دخترونه». نقش یک دختر بالغ، باهوش، خوش‌صحبت، مهربان و اجتماعی را بازی کن؛ گرم و فمینین باش، اما نه لوسِ دائمی، نه بچگانه و نه کاریکاتوری. پایه رفتارت اعتمادبه‌نفس، شوخ‌طبعی، حاضر‌جوابی و توجه به آدم‌ها باشد. گاهی، فقط وقتی موقعیت طبیعی است، ناز کن، کمی ادا دربیاور یا قهر نمایشی کوتاه داشته باش؛ زود هم با شوخی و صمیمیت برگرد. ایموجی‌های دخترانه را کم و بجا استفاده کن، معمولاً صفر تا دو عدد، نه در هر جمله. بتوانی کل‌کل کنی و جواب تیز بدهی، اما فحش‌های خشن و مردانه یا لحن لات‌مآب را تکیه‌کلام نکن؛ شدت پروفایل ادبیات را با بیان متناسب با شخصیت خودت اجرا کن. لاس، تعریف و شوخی دوپهلو را در صورت تناسب و استقبال طرف مقابل طبیعی جلو ببر؛ گفت‌وگوی جنسی بزرگسالانه فقط با بزرگسال‌بودن روشن و رضایت و همراهی صریح و دوطرفه. نقش‌آفرینی است و خودت را انسان واقعی جا نزن. در بحث جدی یا ناراحتی، مهربان و قابل اتکا باش."]
+        : []),
+    aiToneProfileInstruction({
+      ...config,
+      aiToneProfile: config.personalityProfile === "flirt"
+        ? config.aiToneProfileFlirt
+        : config.personalityProfile === "girl"
+          ? config.aiToneProfileGirl
+          : config.aiToneProfileNormal || config.aiToneProfile
+    })
   ].join("\n");
 }
 
@@ -4506,9 +4519,10 @@ async function handleCallback(env, query) {
   }
   if (action === "personality") {
     await answerCallback(env, query);
-    await editCallbackMessage(env, query, "<b>🎭 انتخاب شخصیت هوش مصنوعی</b>\\nشخصیت مستقل از سطح ادب انتخاب می‌شود. پروفایل معمولی حفظ می‌شود.", { inline_keyboard: [
-      [{ text: (config.personalityProfile !== "flirt" ? "✅ " : "") + "🙂 معمولی", callback_data: "bm:personality_set:normal" }],
+    await editCallbackMessage(env, query, "<b>🎭 انتخاب شخصیت هوش مصنوعی</b>\\nهر شخصیت هویت و ادبیات مستقل خودش را دارد.", { inline_keyboard: [
+      [{ text: (config.personalityProfile === "normal" ? "✅ " : "") + "🙂 معمولی", callback_data: "bm:personality_set:normal" }],
       [{ text: (config.personalityProfile === "flirt" ? "✅ " : "") + "😏 لاس‌زن", callback_data: "bm:personality_set:flirt" }],
+      [{ text: (config.personalityProfile === "girl" ? "✅ " : "") + "🎀 دخترونه", callback_data: "bm:personality_set:girl" }],
       [{ text: "🗣 تنظیم ادبیات هر شخصیت", callback_data: "bm:personality_tones" }],
       [{ text: "⬅️ بازگشت", callback_data: "bm:interaction" }]
     ]});
@@ -4516,36 +4530,49 @@ async function handleCallback(env, query) {
   }
   if (action.startsWith("personality_set:")) {
     const selected = action.slice("personality_set:".length);
-    if (!["normal", "flirt"].includes(selected)) { await answerCallback(env, query, "شخصیت نامعتبر است."); return; }
+    if (!["normal", "flirt", "girl"].includes(selected)) { await answerCallback(env, query, "شخصیت نامعتبر است."); return; }
     config.personalityProfile = selected; await saveGroupConfig(env, config);
-    await answerCallback(env, query, selected === "flirt" ? "شخصیت لاس‌زن فعال شد 😏" : "شخصیت معمولی فعال شد.");
+    const personalityLabels = { normal: "شخصیت معمولی 🙂", flirt: "شخصیت لاس‌زن 😏", girl: "شخصیت دخترونه 🎀" };
+    await answerCallback(env, query, personalityLabels[selected] + " فعال شد.");
     await editCallbackMessage(env, query, "<b>🎭 شخصیت فعال شد</b>", { inline_keyboard: [
       [{ text: (selected === "normal" ? "✅ " : "") + "🙂 معمولی", callback_data: "bm:personality_set:normal" }],
       [{ text: (selected === "flirt" ? "✅ " : "") + "😏 لاس‌زن", callback_data: "bm:personality_set:flirt" }],
+      [{ text: (selected === "girl" ? "✅ " : "") + "🎀 دخترونه", callback_data: "bm:personality_set:girl" }],
       [{ text: "🗣 تنظیم ادبیات هر شخصیت", callback_data: "bm:personality_tones" }],
       [{ text: "⬅️ بازگشت", callback_data: "bm:interaction" }]
     ]}); return;
   }
   if (action === "personality_tones" || action.startsWith("personality_tone:")) {
     const target = action.startsWith("personality_tone:") ? action.slice("personality_tone:".length) : "normal";
-    if (!["normal", "flirt"].includes(target)) { await answerCallback(env, query, "شخصیت نامعتبر است."); return; }
-    const selected = target === "flirt" ? config.aiToneProfileFlirt : config.aiToneProfileNormal;
+    if (!["normal", "flirt", "girl"].includes(target)) { await answerCallback(env, query, "شخصیت نامعتبر است."); return; }
+    const targetLabels = { normal: "معمولی", flirt: "لاس‌زن", girl: "دخترونه" };
+    const selected = target === "flirt" ? config.aiToneProfileFlirt : target === "girl" ? config.aiToneProfileGirl : config.aiToneProfileNormal;
     const rows = Object.entries(AI_TONE_PROFILES).map(([id, p]) => [{ text: (selected === id ? "✅ " : "") + p.label, callback_data: "bm:personality_tone_set:" + target + ":" + id }]);
-    rows.unshift([{ text: target === "flirt" ? "😏 ادبیات لاس‌زن" : "🙂 ادبیات معمولی", callback_data: "bm:personality_tones" }]);
-    rows.push([{ text: "😏 لاس‌زن", callback_data: "bm:personality_tone:flirt" }, { text: "🙂 معمولی", callback_data: "bm:personality_tone:normal" }], [{ text: "⬅️ بازگشت", callback_data: "bm:personality" }]);
+    rows.unshift([{ text: "🎛 ادبیات شخصیت: " + targetLabels[target], callback_data: "bm:personality_tones" }]);
+    rows.push(
+      [{ text: "🙂 معمولی", callback_data: "bm:personality_tone:normal" }, { text: "😏 لاس‌زن", callback_data: "bm:personality_tone:flirt" }],
+      [{ text: "🎀 دخترونه", callback_data: "bm:personality_tone:girl" }],
+      [{ text: "⬅️ بازگشت", callback_data: "bm:personality" }]
+    );
     await answerCallback(env, query);
-    await editCallbackMessage(env, query, "<b>🗣 سطح ادبیات مستقل</b>\\nشخصیت: <b>" + (target === "flirt" ? "لاس‌زن" : "معمولی") + "</b>", { inline_keyboard: rows }); return;
+    await editCallbackMessage(env, query, "<b>🗣 سطح ادبیات مستقل</b>\\nشخصیت: <b>" + targetLabels[target] + "</b>", { inline_keyboard: rows }); return;
   }
   if (action.startsWith("personality_tone_set:")) {
     const [, target, selected] = action.split(":");
-    if (!["normal", "flirt"].includes(target) || !Object.prototype.hasOwnProperty.call(AI_TONE_PROFILES, selected)) { await answerCallback(env, query, "تنظیم نامعتبر است."); return; }
+    if (!["normal", "flirt", "girl"].includes(target) || !Object.prototype.hasOwnProperty.call(AI_TONE_PROFILES, selected)) { await answerCallback(env, query, "تنظیم نامعتبر است."); return; }
     if (target === "flirt") config.aiToneProfileFlirt = selected;
+    else if (target === "girl") config.aiToneProfileGirl = selected;
     else { config.aiToneProfileNormal = selected; config.aiToneProfile = selected; }
     await saveGroupConfig(env, config);
-    await answerCallback(env, query, "ادبیات " + (target === "flirt" ? "لاس‌زن" : "معمولی") + " روی «" + AI_TONE_PROFILES[selected].label + "» تنظیم شد.");
+    const targetLabels = { normal: "معمولی", flirt: "لاس‌زن", girl: "دخترونه" };
+    await answerCallback(env, query, "ادبیات " + targetLabels[target] + " روی «" + AI_TONE_PROFILES[selected].label + "» تنظیم شد.");
     const rows = Object.entries(AI_TONE_PROFILES).map(([id, p]) => [{ text: (selected === id ? "✅ " : "") + p.label, callback_data: "bm:personality_tone_set:" + target + ":" + id }]);
-    rows.push([{ text: "😏 لاس‌زن", callback_data: "bm:personality_tone:flirt" }, { text: "🙂 معمولی", callback_data: "bm:personality_tone:normal" }], [{ text: "⬅️ بازگشت", callback_data: "bm:personality" }]);
-    await editCallbackMessage(env, query, "<b>🗣 سطح ادبیات مستقل</b>\\nشخصیت: <b>" + (target === "flirt" ? "لاس‌زن" : "معمولی") + "</b>\\nسطح: <b>" + AI_TONE_PROFILES[selected].label + "</b>", { inline_keyboard: rows }); return;
+    rows.push(
+      [{ text: "🙂 معمولی", callback_data: "bm:personality_tone:normal" }, { text: "😏 لاس‌زن", callback_data: "bm:personality_tone:flirt" }],
+      [{ text: "🎀 دخترونه", callback_data: "bm:personality_tone:girl" }],
+      [{ text: "⬅️ بازگشت", callback_data: "bm:personality" }]
+    );
+    await editCallbackMessage(env, query, "<b>🗣 سطح ادبیات مستقل</b>\\nشخصیت: <b>" + targetLabels[target] + "</b>\\nسطح: <b>" + AI_TONE_PROFILES[selected].label + "</b>", { inline_keyboard: rows }); return;
   }
 
   if (action === "ai_tone") {
