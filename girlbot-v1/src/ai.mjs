@@ -1,4 +1,4 @@
-import { buildSystemPrompt, normalizeMode } from "./personality.mjs";
+import { PERSONALITY_VERSION, buildSystemPrompt, normalizeMode } from "./personality.mjs";
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 
@@ -71,6 +71,7 @@ export async function generateReply(env, input) {
 
     console.log("Girl chatbot AI request completed", {
       model: data.model || model,
+      personalityVersion: PERSONALITY_VERSION,
       promptTokens: data.usage && data.usage.prompt_tokens || null,
       completionTokens: data.usage && data.usage.completion_tokens || null
     });
