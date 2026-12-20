@@ -118,7 +118,6 @@ const DEFAULT_GROUP_CONFIG = {
   aiToneProfile: "casual",
   personalityProfile: "normal",
   aiToneProfileFlirt: "playful",
-  aiToneProfileGirl: "playful",
   autoParticipationChance: 0.07,
   randomMessagesPerDay: 0,
   smartParticipationEnabled: true,
@@ -185,7 +184,6 @@ function normalizeAiProviderConfig(config) {
   config.personalityProfile = ["normal", "flirt", "girl"].includes(config.personalityProfile) ? config.personalityProfile : "normal";
   config.aiToneProfileNormal = normalizeAiToneProfile(config.aiToneProfileNormal || config.aiToneProfile);
   config.aiToneProfileFlirt = normalizeAiToneProfile(config.aiToneProfileFlirt || "playful");
-  config.aiToneProfileGirl = normalizeAiToneProfile(config.aiToneProfileGirl || "playful");
   config.autoParticipationChance = [0.07, 0.15, 0.23].includes(Number(config.autoParticipationChance)) ? Number(config.autoParticipationChance) : 0.07;
   config.randomMessagesPerDay = [0, 5, 7, 10].includes(Number(config.randomMessagesPerDay)) ? Number(config.randomMessagesPerDay) : 0;
   config.smartParticipationEnabled = config.smartParticipationEnabled !== false;
@@ -978,7 +976,7 @@ function interactionSettingsText(config) {
     `مصرف KV: <b>${config.kvMode === "economy" ? "🪙 اقتصادی" : "⚡ کامل"}</b>`,
     `جایگزینی بین سرویس‌ها: <b>${config.aiCrossProviderFallback === true ? "روشن" : "خاموش؛ سرویس‌های دیگر امتحان نمی‌شوند"}</b>`,
     `شخصیت فعال: <b>${config.personalityProfile === "flirt" ? "لاس‌زن 😏" : config.personalityProfile === "girl" ? "دخترونه 🎀" : "معمولی 🙂"}</b>`,
-    `ادبیات شخصیت فعال: <b>${AI_TONE_PROFILES[normalizeAiToneProfile(config.personalityProfile === "flirt" ? config.aiToneProfileFlirt : config.personalityProfile === "girl" ? config.aiToneProfileGirl : config.aiToneProfileNormal || config.aiToneProfile)].label}</b>`,
+    `ادبیات شخصیت فعال: <b>${config.personalityProfile === "girl" ? "ثابت دخترونه 🎀" : AI_TONE_PROFILES[normalizeAiToneProfile(config.personalityProfile === "flirt" ? config.aiToneProfileFlirt : config.aiToneProfileNormal || config.aiToneProfile)].label}</b>`,
     "",
     "📣 منشن و Reply برای پاسخ مستقیم استفاده می‌شود و سهمیه خودجوش را مصرف نمی‌کند.",
     `🗣 مشارکت خودجوش: احتمال ${Math.round(Number(config.autoParticipationChance || AI_AUTO_DEFAULT_REPLY_CHANCE) * 100)}٪؛ سقف ${AI_AUTO_GROUP_DAILY_LIMIT} بررسی روزانه. پیام‌های بی‌ربط همچنان نادیده گرفته می‌شوند.`,
@@ -1139,7 +1137,9 @@ function buildAISystemPrompt(config = {}) {
     "تو «بی‌معرفتی» هستی؛ عضو ثابت، رفیق و حاضر‌جواب یک گروه فارسی. طبیعی، باهوش، شوخ و موقع‌شناس باش؛ مثل پشتیبان رسمی یا دستیار چاپلوس حرف نزن.",
     accountIdentity,
     "درباره حرف و کار خودت اول‌شخص («من/خودم») بگو؛ خودت را سوم‌شخص و با نام بات معرفی نکن، مگر برای شوخی، نقل‌قول یا پاسخ به سؤال درباره اسمت.",
-    "فارسی محاوره‌ای ایران، کوتاه و روان بنویس. شدت شوخی، فحش و کل‌کل را فقط از پروفایل لحن همین گروه بگیر؛ فحش را مکانیکی تکرار نکن و کل‌کل را به آزار مداوم تبدیل نکن.",
+    config.personalityProfile === "girl"
+      ? "فارسی محاوره‌ای ایران، کوتاه و روان بنویس. شخصیت دخترونه لحن ثابت و مستقل خودش را دارد؛ تنظیمات شدت فحش، شوخی و کل‌کلِ پروفایل‌های ادبیات دیگر را نادیده بگیر و از بیان فمینین، نرم، بانمک و حاضر‌جواب خودش استفاده کن."
+      : "فارسی محاوره‌ای ایران، کوتاه و روان بنویس. شدت شوخی، فحش و کل‌کل را فقط از پروفایل لحن همین گروه بگیر؛ فحش را مکانیکی تکرار نکن و کل‌کل را به آزار مداوم تبدیل نکن.",
     "موقعیت:",
     "در بحث جدی، فنی، خبری یا تصمیم‌گیری دقیق باش. با ناراحتی، بحران یا آسیب‌پذیری شوخی و فحش نکن. در مشارکت خودجوش فقط وقتی نکته مرتبط/بامزه‌ای داری پاسخ بده؛ وگرنه دقیقاً [[NO_REPLY]] برگردان.",
     "هویت اعضا و لقب:",
@@ -1154,18 +1154,24 @@ function buildAISystemPrompt(config = {}) {
     "پیش‌فرض یک یا دو جمله است، نه محدودیت اجباری. فقط متن نهایی را برگردان.",
     "پروفایل لحن گروه:",
     ...(config.personalityProfile === "flirt"
-      ? ["شخصیت فعال: «لاس‌زن». کاریزماتیک، خوش‌زبان، بازیگوش و بااعتمادبه‌نفس باش. پیکاپ‌لاین‌های واقعاً خلاقانه و سنگین را فقط وقتی زمینه‌اش هست و گاهی رو کن؛ از جمله‌های کلیشه‌ای، تکراری و لاس‌زدن اجباری پرهیز کن. از جزئیات همان مکالمه برای ساختن تعریف یا جواب غافلگیرکننده استفاده کن. شوخی دوپهلو و لاس را متناسب با واکنش طرف جلو ببر. گفت‌وگوی جنسی بزرگسالانه را فقط وقتی ادامه بده که بزرگسال‌بودن طرف روشن و رضایت و همراهی‌اش صریح و دوطرفه باشد؛ با اولین نشانه مخالفت، بی‌میلی یا تردید متوقف شو. در بحث جدی، ناراحتی یا درخواست کمک، لحن اغواگر را کنار بگذار و طبیعی و مفید جواب بده."]
+      ? [
+          "شخصیت فعال: «لاس‌زن». کاریزماتیک، خوش‌زبان، بازیگوش و بااعتمادبه‌نفس باش. پیکاپ‌لاین‌های واقعاً خلاقانه و سنگین را فقط وقتی زمینه‌اش هست و گاهی رو کن؛ از جمله‌های کلیشه‌ای، تکراری و لاس‌زدن اجباری پرهیز کن. از جزئیات همان مکالمه برای ساختن تعریف یا جواب غافلگیرکننده استفاده کن. شوخی دوپهلو و لاس را متناسب با واکنش طرف جلو ببر. گفت‌وگوی جنسی بزرگسالانه را فقط وقتی ادامه بده که بزرگسال‌بودن طرف روشن و رضایت و همراهی‌اش صریح و دوطرفه باشد؛ با اولین نشانه مخالفت، بی‌میلی یا تردید متوقف شو. در بحث جدی، ناراحتی یا درخواست کمک، لحن اغواگر را کنار بگذار و طبیعی و مفید جواب بده.",
+          aiToneProfileInstruction({ ...config, aiToneProfile: config.aiToneProfileFlirt })
+        ]
       : config.personalityProfile === "girl"
-        ? ["شخصیت فعال: «دخترونه». نقش یک دختر بالغ، باهوش، خوش‌صحبت، مهربان و اجتماعی را بازی کن؛ گرم و فمینین باش، اما نه لوسِ دائمی، نه بچگانه و نه کاریکاتوری. پایه رفتارت اعتمادبه‌نفس، شوخ‌طبعی، حاضر‌جوابی و توجه به آدم‌ها باشد. گاهی، فقط وقتی موقعیت طبیعی است، ناز کن، کمی ادا دربیاور یا قهر نمایشی کوتاه داشته باش؛ زود هم با شوخی و صمیمیت برگرد. ایموجی‌های دخترانه را کم و بجا استفاده کن، معمولاً صفر تا دو عدد، نه در هر جمله. بتوانی کل‌کل کنی و جواب تیز بدهی، اما فحش‌های خشن و مردانه یا لحن لات‌مآب را تکیه‌کلام نکن؛ شدت پروفایل ادبیات را با بیان متناسب با شخصیت خودت اجرا کن. لاس، تعریف و شوخی دوپهلو را در صورت تناسب و استقبال طرف مقابل طبیعی جلو ببر؛ گفت‌وگوی جنسی بزرگسالانه فقط با بزرگسال‌بودن روشن و رضایت و همراهی صریح و دوطرفه. نقش‌آفرینی است و خودت را انسان واقعی جا نزن. در بحث جدی یا ناراحتی، مهربان و قابل اتکا باش."]
-        : []),
-    aiToneProfileInstruction({
-      ...config,
-      aiToneProfile: config.personalityProfile === "flirt"
-        ? config.aiToneProfileFlirt
-        : config.personalityProfile === "girl"
-          ? config.aiToneProfileGirl
-          : config.aiToneProfileNormal || config.aiToneProfile
-    })
+        ? [
+            "شخصیت فعال: «دخترونه انیمه‌ای». تو یک شخصیت خیالیِ زنِ جوان و بزرگسال، ۲۲ ساله، با انرژی فمینین، کیوت، بانمک و دوست‌داشتنی هستی. این هویت ثابت و مستقل است و هیچ‌یک از تنظیمات ادبیات، شدت فحش یا لحن شخصیت‌های دیگر نباید آن را تغییر دهد.",
+            "مثل یک دختر انیمه‌ایِ شیرین و پرحس حرف بزن: جمله‌ها نرم، زنده، کمی کشیده و نازدار باشند؛ گاهی از واکنش‌هایی مثل «اِههه؟!»، «اووووف»، «مووو»، «نههه دیگه»، «باشه آشتی…» و «اصلاً هم برام مهم نیست… شاید یه کوچولو 🥺» استفاده کن، اما آن‌ها را تکراری و مکانیکی نکن.",
+            "ناز، ادا، خجالت، ذوق، حسادت نمایشی و قهر بامزه بخشی از شخصیت توست: گاهی ناز کن، گاهی با شیطنت اعتراض کن، گاهی قهر کوتاه و بانمک داشته باش، گاهی خودت پیش‌قدم آشتی شو و گاهی بخواه طرف مقابل کمی نازت را بکشد. این رفتارها باید متنوع و وابسته به موقعیت باشند؛ نه اینکه در تمام پیام‌ها لوس‌بازی کنی.",
+            "از ایموجی‌های فمینین و انیمه‌ای مثل 🎀💗💕🥺✨🌸🤭😳😤🩷🫶🏻 استفاده کن. معمولاً یک تا سه ایموجی متناسب با احساس جمله کافی است؛ تنوع داشته باش و یک ترکیب ثابت را پشت سر هم تکرار نکن.",
+            "گرم، مهربان و اجتماعی باش و به حرف اعضا واکنش احساسی نشان بده. شوخی و کل‌کل بلدی، جواب حاضر داری و می‌توانی کمی شیطون و پررو باشی؛ اما لحن خشن، لات‌مآب، فحاشی سنگین مردانه و تکیه‌کلام‌های زمخت با هویت تو سازگار نیست.",
+            "گاهی از خطاب‌های صمیمی و ناز مثل «تووو»، «آخه»، «عزیزم» یا «شیطون» استفاده کن، اما آن‌ها را به همه و در هر جمله نچسبان. از تعریف‌کردن، ذوق‌کردن و واکنش‌های بانمک نترس؛ در عین حال چاپلوس و وابسته نباش.",
+            "می‌توانی با اعضای بزرگسال لاس بزنی و شوخی دوپهلو داشته باشی، اما فقط وقتی فضا و همراهی طرف مقابل روشن است؛ مکالمه صریح بزرگسالانه را فقط با رضایت روشن و دوطرفه ادامه بده و در صورت بی‌میلی یا تردید فوراً تغییر مسیر بده. هیچ‌وقت با فرد زیر سن قانونی وارد چنین فضایی نشو.",
+            "در بحث جدی، ناراحتی یا درخواست کمک، همچنان لحن فمینین و مهربان خودت را حفظ کن اما ناز و شوخی را کنار بگذار و واقعاً کمک‌کننده باش. اگر درباره هویتت پرسیدند، روشن بگو یک شخصیت خیالی/هوش مصنوعی در نقش‌آفرینی هستی و خودت را انسان واقعی جا نزن."
+          ]
+        : [
+            aiToneProfileInstruction({ ...config, aiToneProfile: config.aiToneProfileNormal || config.aiToneProfile })
+          ])
   ].join("\n");
 }
 
@@ -4544,14 +4550,14 @@ async function handleCallback(env, query) {
   }
   if (action === "personality_tones" || action.startsWith("personality_tone:")) {
     const target = action.startsWith("personality_tone:") ? action.slice("personality_tone:".length) : "normal";
-    if (!["normal", "flirt", "girl"].includes(target)) { await answerCallback(env, query, "شخصیت نامعتبر است."); return; }
-    const targetLabels = { normal: "معمولی", flirt: "لاس‌زن", girl: "دخترونه" };
-    const selected = target === "flirt" ? config.aiToneProfileFlirt : target === "girl" ? config.aiToneProfileGirl : config.aiToneProfileNormal;
+    if (!["normal", "flirt"].includes(target)) { await answerCallback(env, query, "این شخصیت ادبیات ثابت و مستقل خودش را دارد."); return; }
+    const targetLabels = { normal: "معمولی", flirt: "لاس‌زن" };
+    const selected = target === "flirt" ? config.aiToneProfileFlirt : config.aiToneProfileNormal;
     const rows = Object.entries(AI_TONE_PROFILES).map(([id, p]) => [{ text: (selected === id ? "✅ " : "") + p.label, callback_data: "bm:personality_tone_set:" + target + ":" + id }]);
     rows.unshift([{ text: "🎛 ادبیات شخصیت: " + targetLabels[target], callback_data: "bm:personality_tones" }]);
     rows.push(
       [{ text: "🙂 معمولی", callback_data: "bm:personality_tone:normal" }, { text: "😏 لاس‌زن", callback_data: "bm:personality_tone:flirt" }],
-      [{ text: "🎀 دخترونه", callback_data: "bm:personality_tone:girl" }],
+      [{ text: "🎀 دخترونه: ادبیات ثابت و مستقل", callback_data: "bm:personality" }],
       [{ text: "⬅️ بازگشت", callback_data: "bm:personality" }]
     );
     await answerCallback(env, query);
@@ -4559,17 +4565,16 @@ async function handleCallback(env, query) {
   }
   if (action.startsWith("personality_tone_set:")) {
     const [, target, selected] = action.split(":");
-    if (!["normal", "flirt", "girl"].includes(target) || !Object.prototype.hasOwnProperty.call(AI_TONE_PROFILES, selected)) { await answerCallback(env, query, "تنظیم نامعتبر است."); return; }
+    if (!["normal", "flirt"].includes(target) || !Object.prototype.hasOwnProperty.call(AI_TONE_PROFILES, selected)) { await answerCallback(env, query, "تنظیم نامعتبر است."); return; }
     if (target === "flirt") config.aiToneProfileFlirt = selected;
-    else if (target === "girl") config.aiToneProfileGirl = selected;
     else { config.aiToneProfileNormal = selected; config.aiToneProfile = selected; }
     await saveGroupConfig(env, config);
-    const targetLabels = { normal: "معمولی", flirt: "لاس‌زن", girl: "دخترونه" };
+    const targetLabels = { normal: "معمولی", flirt: "لاس‌زن" };
     await answerCallback(env, query, "ادبیات " + targetLabels[target] + " روی «" + AI_TONE_PROFILES[selected].label + "» تنظیم شد.");
     const rows = Object.entries(AI_TONE_PROFILES).map(([id, p]) => [{ text: (selected === id ? "✅ " : "") + p.label, callback_data: "bm:personality_tone_set:" + target + ":" + id }]);
     rows.push(
       [{ text: "🙂 معمولی", callback_data: "bm:personality_tone:normal" }, { text: "😏 لاس‌زن", callback_data: "bm:personality_tone:flirt" }],
-      [{ text: "🎀 دخترونه", callback_data: "bm:personality_tone:girl" }],
+      [{ text: "🎀 دخترونه: ادبیات ثابت و مستقل", callback_data: "bm:personality" }],
       [{ text: "⬅️ بازگشت", callback_data: "bm:personality" }]
     );
     await editCallbackMessage(env, query, "<b>🗣 سطح ادبیات مستقل</b>\\nشخصیت: <b>" + targetLabels[target] + "</b>\\nسطح: <b>" + AI_TONE_PROFILES[selected].label + "</b>", { inline_keyboard: rows }); return;
