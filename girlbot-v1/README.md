@@ -1,4 +1,4 @@
-# Girl Chatbot V1 — Foundation
+# Girl Chatbot V1 — Stage 2 Personality Build
 
 A separate Telegram chatbot project branched from the Stage 35 codebase. This project does not use Stage 36 code and does not replace the original bot.
 
@@ -32,7 +32,7 @@ Intentionally excluded:
 - src/personality/evaluation-cases.mjs — 28 scenario fixtures across the four modes.
 - docs/personality-design.md — persona specification and manual quality rubric.
 - wrangler.toml.example — independent Worker and KV configuration template.
-- tests/ — initial prompt and Worker smoke tests.
+- tests/ — prompt regression, scenario coverage, and Worker smoke tests.
 
 ## Local checks
 
