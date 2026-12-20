@@ -105,7 +105,6 @@ export async function listProviderModels(env, provider) {
 
   const url = new URL(OPENROUTER_MODELS_URL);
   url.searchParams.set("output_modalities", "text");
-  url.searchParams.set("limit", "300");
 
   const data = await requestJson(url.toString(), {
     method: "GET",
