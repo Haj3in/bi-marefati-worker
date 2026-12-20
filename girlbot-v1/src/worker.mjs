@@ -1,4 +1,10 @@
-import { generateReply } from "./ai.mjs";
+import {
+  AI_PROVIDERS,
+  generateReply,
+  getDefaultModel,
+  listProviderModels,
+  normalizeProvider
+} from "./ai.mjs";
 import { PERSONALITY_VERSION, PERSONALITY_MODES, normalizeMode } from "./personality.mjs";
 import {
   answerCallback,
@@ -8,7 +14,9 @@ import {
 } from "./telegram.mjs";
 
 const SETTINGS_PREFIX = "girlbot:v1:settings:";
+const MODELS_PREFIX = "girlbot:v3:models:";
 const SETTINGS_CACHE_TTL_MS = 45000;
+const MODEL_PAGE_SIZE = 8;
 const settingsCache = new Map();
 
 export default {
@@ -16,17 +24,21 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/health" && request.method === "GET") {
+      const defaultProvider = normalizeProvider(env.AI_PROVIDER || "gemini");
       return jsonResponse({
         status: "ok",
         project: "girlbot-v1",
         personalityVersion: PERSONALITY_VERSION,
         telegramTokenConfigured: Boolean(env.BOT_TOKEN),
         webhookSecretConfigured: Boolean(env.TELEGRAM_WEBHOOK_SECRET),
+        geminiApiConfigured: Boolean(env.GEMINI_API_KEY),
         openRouterConfigured: Boolean(env.OPENROUTER_API_KEY),
         kvConfigured: Boolean(env.GIRL_BOT_KV && typeof env.GIRL_BOT_KV.get === "function"),
-        defaultModel: env.AI_MODEL || "openrouter/free",
+        defaultProvider,
+        defaultModel: getDefaultModel(env, defaultProvider),
         defaultMode: "natural",
         autoParticipation: false,
+        modelCatalog: "live provider catalogs with KV cache",
         conversationMemory: "not yet enabled"
       });
     }
@@ -96,7 +108,7 @@ async function handleMessage(env, message) {
         {
           replyToMessageId: message.message_id,
           messageThreadId: message.message_thread_id,
-          replyMarkup: settingsKeyboard(settings.mode)
+          replyMarkup: settingsKeyboard(settings)
         }
       );
       return;
@@ -106,7 +118,7 @@ async function handleMessage(env, message) {
       await sendText(
         env,
         message.chat.id,
-        "برای حرف‌زدن کافیه در چت خصوصی پیام بدی؛ در گروه منو منشن کن یا به یکی از پیام‌هام ریپلای بزن.\n\n/settings — تنظیم مود شخصیت\n/help — راهنما",
+        "برای حرف‌زدن کافیه در چت خصوصی پیام بدی؛ در گروه منو منشن کن یا به یکی از پیام‌هام ریپلای بزن.\n\n/settings — تنظیم شخصیت و سرویس هوش مصنوعی\n/models — انتخاب مدل فعلی\n/refreshmodels — تازه‌سازی فهرست مدل‌ها\n/help — راهنما",
         { replyToMessageId: message.message_id, messageThreadId: message.message_thread_id }
       );
       return;
@@ -114,16 +126,21 @@ async function handleMessage(env, message) {
 
     if (command.name === "settings") {
       const settings = await getChatSettings(env, message.chat.id);
-      await sendText(
-        env,
-        message.chat.id,
-        "حال‌وهوای فعلی من: " + PERSONALITY_MODES[settings.mode].label + "\nهر وقت خواستی می‌تونی عوضش کنی 🌷",
-        {
-          replyToMessageId: message.message_id,
-          messageThreadId: message.message_thread_id,
-          replyMarkup: settingsKeyboard(settings.mode)
-        }
-      );
+      await sendText(env, message.chat.id, settingsText(settings), {
+        replyToMessageId: message.message_id,
+        messageThreadId: message.message_thread_id,
+        replyMarkup: settingsKeyboard(settings)
+      });
+      return;
+    }
+
+    if (command.name === "models" || command.name === "refreshmodels") {
+      const settings = await getChatSettings(env, message.chat.id);
+      await showModelsMenu(env, message.chat, settings, {
+        replyToMessageId: message.message_id,
+        messageThreadId: message.message_thread_id,
+        forceRefresh: command.name === "refreshmodels"
+      });
       return;
     }
 
@@ -142,6 +159,8 @@ async function handleMessage(env, message) {
   try {
     const answer = await generateReply(env, {
       mode: settings.mode,
+      provider: settings.provider,
+      model: settings.model,
       text: cleanText || text,
       replyContext,
       speakerName: getTelegramDisplayName(message.from),
@@ -157,6 +176,8 @@ async function handleMessage(env, message) {
   } catch (error) {
     console.error("Girl chatbot generation failed", {
       chatId: message.chat.id,
+      provider: settings.provider,
+      model: settings.model,
       mode: settings.mode,
       error: String(error && error.message || error).slice(0, 700)
     });
@@ -174,7 +195,7 @@ async function handleMessage(env, message) {
 
 async function handleCallback(env, query) {
   const data = String(query && query.data || "");
-  if (!data.startsWith("girl:mode:")) return;
+  if (!data.startsWith("girl:")) return;
   if (!query.message || !query.message.chat) {
     await answerCallback(env, query.id, "این تنظیم از اینجا در دسترس نیست.");
     return;
@@ -182,21 +203,268 @@ async function handleCallback(env, query) {
 
   const chat = query.message.chat;
   if (!await canChangeSettings(env, chat, query.from && query.from.id)) {
-    await answerCallback(env, query.id, "تغییر مود فقط برای مدیرهای گروه فعاله.");
+    await answerCallback(env, query.id, "تغییر تنظیمات فقط برای مدیرهای گروه فعاله.");
     return;
   }
 
-  const selected = normalizeMode(data.slice("girl:mode:".length));
-  const settings = { mode: selected };
-  await saveChatSettings(env, chat.id, settings);
-  await answerCallback(env, query.id, "مود " + PERSONALITY_MODES[selected].label + " فعال شد.");
+  const settings = await getChatSettings(env, chat.id);
 
-  await telegram(env, "editMessageText", {
-    chat_id: chat.id,
-    message_id: query.message.message_id,
-    text: "حال‌وهوای فعلی من: " + PERSONALITY_MODES[selected].label + "\nهر وقت خواستی می‌تونی عوضش کنی 🌷",
-    reply_markup: settingsKeyboard(selected)
+  if (data.startsWith("girl:mode:")) {
+    const selected = normalizeMode(data.slice("girl:mode:".length));
+    settings.mode = selected;
+    await saveChatSettings(env, chat.id, settings);
+    await answerCallback(env, query.id, "مود " + PERSONALITY_MODES[selected].label + " فعال شد.");
+    await editMessage(env, chat.id, query.message.message_id, settingsText(settings), settingsKeyboard(settings));
+    return;
+  }
+
+  if (data === "girl:provider:gemini" || data === "girl:provider:openrouter") {
+    const provider = data.slice("girl:provider:".length);
+    if (!providerConfigured(env, provider)) {
+      await answerCallback(env, query.id, provider === "gemini"
+        ? "اول GEMINI_API_KEY را در Cloudflare ثبت کن."
+        : "اول OPENROUTER_API_KEY را در Cloudflare ثبت کن.");
+      return;
+    }
+
+    settings.provider = normalizeProvider(provider);
+    settings.model = getDefaultModel(env, settings.provider);
+    await saveChatSettings(env, chat.id, settings);
+    await answerCallback(env, query.id, "سرویس هوش مصنوعی روی " + AI_PROVIDERS[provider].shortLabel + " قرار گرفت.");
+    await editMessage(env, chat.id, query.message.message_id, settingsText(settings), settingsKeyboard(settings));
+    return;
+  }
+
+  if (data === "girl:settings:open") {
+    await answerCallback(env, query.id);
+    await editMessage(env, chat.id, query.message.message_id, settingsText(settings), settingsKeyboard(settings));
+    return;
+  }
+
+  if (data === "girl:models:refresh") {
+    await answerCallback(env, query.id, "دارم فهرست مدل‌ها را به‌روز می‌کنم…");
+    await showModelsMenu(env, chat, settings, {
+      messageId: query.message.message_id,
+      forceRefresh: true
+    });
+    return;
+  }
+
+  if (data.startsWith("girl:models:open:")) {
+    const page = parsePage(data.slice("girl:models:open:".length));
+    await answerCallback(env, query.id);
+    await showModelsMenu(env, chat, settings, {
+      messageId: query.message.message_id,
+      page
+    });
+    return;
+  }
+
+  if (data.startsWith("girl:models:page:")) {
+    const page = parsePage(data.slice("girl:models:page:".length));
+    await answerCallback(env, query.id);
+    await showModelsMenu(env, chat, settings, {
+      messageId: query.message.message_id,
+      page,
+      useCacheOnly: true
+    });
+    return;
+  }
+
+  if (data.startsWith("girl:model:")) {
+    const index = Number.parseInt(data.slice("girl:model:".length), 10);
+    if (!Number.isInteger(index) || index < 0) {
+      await answerCallback(env, query.id, "مدل انتخاب‌شده معتبر نیست.");
+      return;
+    }
+
+    const catalog = await readModelCatalog(env, settings.provider);
+    const model = catalog && catalog.models[index];
+    if (!model) {
+      await answerCallback(env, query.id, "فهرست مدل‌ها قدیمی است؛ دوباره به‌روزرسانی کن.");
+      return;
+    }
+
+    settings.model = model.id;
+    await saveChatSettings(env, chat.id, settings);
+    await answerCallback(env, query.id, "مدل " + model.id + " انتخاب شد.");
+    await editMessage(env, chat.id, query.message.message_id, settingsText(settings), settingsKeyboard(settings));
+    return;
+  }
+
+  await answerCallback(env, query.id, "این گزینه دیگر فعال نیست.");
+}
+
+async function showModelsMenu(env, chat, settings, options = {}) {
+  let catalog = options.forceRefresh
+    ? null
+    : await readModelCatalog(env, settings.provider);
+
+  if (!catalog && options.useCacheOnly) {
+    await editOrSend(env, chat, options, "فهرست مدل‌ها در حافظه نیست؛ دکمه تازه‌سازی را بزن.", modelsErrorKeyboard());
+    return;
+  }
+
+  if (!catalog || options.forceRefresh) {
+    try {
+      const models = await listProviderModels(env, settings.provider);
+      catalog = { models, updatedAt: new Date().toISOString() };
+      await env.GIRL_BOT_KV.put(modelCatalogKey(settings.provider), JSON.stringify(catalog));
+    } catch (error) {
+      const oldCatalog = await readModelCatalog(env, settings.provider);
+      const detail = friendlyModelError(error, settings.provider);
+      if (oldCatalog && Array.isArray(oldCatalog.models) && oldCatalog.models.length) {
+        catalog = oldCatalog;
+        options.warning = detail;
+      } else {
+        await editOrSend(env, chat, options, detail, modelsErrorKeyboard());
+        return;
+      }
+    }
+  }
+
+  const models = Array.isArray(catalog.models) ? catalog.models : [];
+  if (!models.length) {
+    await editOrSend(env, chat, options, "هیچ مدل سازگار با گفت‌وگوی متنی پیدا نشد. کلید API و دسترسی حساب را بررسی کن.", modelsErrorKeyboard());
+    return;
+  }
+
+  const pageCount = Math.max(1, Math.ceil(models.length / MODEL_PAGE_SIZE));
+  const page = Math.min(pageCount - 1, Math.max(0, options.page || 0));
+  const start = page * MODEL_PAGE_SIZE;
+  const pageModels = models.slice(start, start + MODEL_PAGE_SIZE);
+  const providerName = AI_PROVIDERS[settings.provider].label;
+  const updatedAt = catalog.updatedAt ? new Date(catalog.updatedAt).toLocaleString("fa-IR", { timeZone: "Asia/Tehran" }) : "نامشخص";
+  const lines = [
+    "مدل‌های قابل استفاده برای " + providerName,
+    "مدل فعلی: " + settings.model,
+    "صفحه " + (page + 1) + " از " + pageCount + " · تعداد مدل‌ها: " + models.length,
+    "آخرین به‌روزرسانی: " + updatedAt
+  ];
+  if (options.warning) lines.push("\n⚠️ " + options.warning);
+  if (settings.provider === "openrouter") {
+    lines.push("\n🆓 یعنی بدون قیمت مدل در کاتالوگ؛ 💳 یعنی مدل قیمت‌دار دارد.");
+  } else {
+    lines.push("\nوجود مدل در فهرست به معنی رایگان‌بودن یا دسترسی فعال آن برای حساب تو نیست.");
+  }
+  lines.push("\nبرای انتخاب، روی نام مدل بزن:");
+
+  const keyboard = pageModels.map((model, offset) => {
+    const marker = model.id === settings.model ? "✅ " : "";
+    const priceMark = settings.provider === "openrouter" ? (model.free ? "🆓 " : "💳 ") : "";
+    return [{
+      text: (marker + priceMark + model.name).slice(0, 64),
+      callback_data: "girl:model:" + (start + offset)
+    }];
   });
+
+  const navigation = [];
+  if (page > 0) navigation.push({ text: "⬅️ قبلی", callback_data: "girl:models:page:" + (page - 1) });
+  if (page + 1 < pageCount) navigation.push({ text: "بعدی ➡️", callback_data: "girl:models:page:" + (page + 1) });
+  if (navigation.length) keyboard.push(navigation);
+  keyboard.push([{ text: "🔄 تازه‌سازی فهرست", callback_data: "girl:models:refresh" }]);
+  keyboard.push([{ text: "↩️ بازگشت به تنظیمات", callback_data: "girl:settings:open" }]);
+
+  await editOrSend(env, chat, options, lines.join("\n"), { inline_keyboard: keyboard });
+}
+
+async function editOrSend(env, chat, options, text, replyMarkup) {
+  if (options.messageId) {
+    await editMessage(env, chat.id, options.messageId, text, replyMarkup);
+    return;
+  }
+  await sendText(env, chat.id, text, {
+    replyToMessageId: options.replyToMessageId,
+    messageThreadId: options.messageThreadId,
+    replyMarkup
+  });
+}
+
+async function editMessage(env, chatId, messageId, text, replyMarkup) {
+  return telegram(env, "editMessageText", {
+    chat_id: chatId,
+    message_id: messageId,
+    text,
+    reply_markup: replyMarkup
+  });
+}
+
+function settingsText(settings) {
+  return [
+    "تنظیمات رُزا 🌸",
+    "مود شخصیت: " + PERSONALITY_MODES[settings.mode].label,
+    "سرویس هوش مصنوعی: " + AI_PROVIDERS[settings.provider].label,
+    "مدل فعال: " + settings.model,
+    "",
+    "برای انتخاب مدل، دکمه مدل‌ها را بزن. برای دریافت مدل‌های جدید هم فهرست را تازه‌سازی کن."
+  ].join("\n");
+}
+
+function settingsKeyboard(settings) {
+  const rows = Object.entries(PERSONALITY_MODES).map(([id, mode]) => [{
+    text: (settings.mode === id ? "✅ " : "") + mode.label,
+    callback_data: "girl:mode:" + id
+  }]);
+
+  rows.push([
+    {
+      text: (settings.provider === "gemini" ? "✅ " : "") + "Google Gemini",
+      callback_data: "girl:provider:gemini"
+    },
+    {
+      text: (settings.provider === "openrouter" ? "✅ " : "") + "OpenRouter",
+      callback_data: "girl:provider:openrouter"
+    }
+  ]);
+  rows.push([
+    { text: "🤖 انتخاب مدل: " + String(settings.model).slice(0, 24), callback_data: "girl:models:open:0" },
+    { text: "🔄 تازه‌سازی مدل‌ها", callback_data: "girl:models:refresh" }
+  ]);
+  return { inline_keyboard: rows };
+}
+
+function modelsErrorKeyboard() {
+  return {
+    inline_keyboard: [
+      [{ text: "🔄 تلاش دوباره", callback_data: "girl:models:refresh" }],
+      [{ text: "↩️ بازگشت به تنظیمات", callback_data: "girl:settings:open" }]
+    ]
+  };
+}
+
+function providerConfigured(env, provider) {
+  return provider === "openrouter"
+    ? Boolean(env.OPENROUTER_API_KEY)
+    : Boolean(env.GEMINI_API_KEY);
+}
+
+function friendlyModelError(error, provider) {
+  const message = String(error && error.message || error);
+  if (message.includes("GEMINI_API_KEY")) return "کلید Gemini هنوز در Secretهای Worker ثبت نشده است.";
+  if (message.includes("OPENROUTER_API_KEY")) return "کلید OpenRouter هنوز در Secretهای Worker ثبت نشده است.";
+  if (message.includes("429")) return "سرویس فهرست مدل‌ها محدودیت درخواست داده؛ کمی بعد دوباره امتحان کن.";
+  return "دریافت فهرست " + AI_PROVIDERS[provider].shortLabel + " ناموفق بود. کلید API، دسترسی حساب و لاگ Worker را بررسی کن.";
+}
+
+async function readModelCatalog(env, provider) {
+  const raw = await env.GIRL_BOT_KV.get(modelCatalogKey(provider));
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.models)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function modelCatalogKey(provider) {
+  return MODELS_PREFIX + normalizeProvider(provider);
+}
+
+function parsePage(value) {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isInteger(parsed) && parsed >= 0 ? Math.min(parsed, 1000) : 0;
 }
 
 function getTelegramDisplayName(user) {
@@ -254,14 +522,14 @@ async function canChangeSettings(env, chat, userId) {
 async function getChatSettings(env, chatId) {
   const key = String(chatId);
   const cached = settingsCache.get(key);
-  if (cached && cached.expiresAt > Date.now()) return cached.value;
+  if (cached && cached.expiresAt > Date.now()) return { ...cached.value };
 
-  let settings = { mode: "natural" };
+  let settings = defaultChatSettings(env);
   const raw = await env.GIRL_BOT_KV.get(SETTINGS_PREFIX + key);
   if (raw) {
     try {
       const parsed = JSON.parse(raw);
-      settings = { mode: normalizeMode(parsed && parsed.mode) };
+      settings = normalizeChatSettings(parsed, env);
     } catch {
       console.warn("Invalid chatbot settings found; using defaults", { chatId: key });
     }
@@ -272,22 +540,39 @@ async function getChatSettings(env, chatId) {
     const firstKey = settingsCache.keys().next().value;
     if (firstKey !== undefined) settingsCache.delete(firstKey);
   }
-  return settings;
+  return { ...settings };
+}
+
+function defaultChatSettings(env) {
+  const provider = normalizeProvider(env.AI_PROVIDER || "gemini");
+  return {
+    mode: "natural",
+    provider,
+    model: getDefaultModel(env, provider)
+  };
+}
+
+function normalizeChatSettings(value, env) {
+  const defaults = defaultChatSettings(env);
+  const provider = normalizeProvider(value && value.provider || defaults.provider);
+  const requestedModel = String(value && value.model || "");
+  let model = defaults.model;
+
+  if (provider === "gemini" && /^gemini-[a-z0-9._-]+$/i.test(requestedModel)) model = requestedModel;
+  if (provider === "openrouter" && /^[a-z0-9._:/-]{1,180}$/i.test(requestedModel)) model = requestedModel;
+
+  return {
+    mode: normalizeMode(value && value.mode),
+    provider,
+    model
+  };
 }
 
 async function saveChatSettings(env, chatId, settings) {
   const key = String(chatId);
-  const normalized = { mode: normalizeMode(settings && settings.mode) };
+  const normalized = normalizeChatSettings(settings, env);
   await env.GIRL_BOT_KV.put(SETTINGS_PREFIX + key, JSON.stringify(normalized));
   settingsCache.set(key, { value: normalized, expiresAt: Date.now() + SETTINGS_CACHE_TTL_MS });
-}
-
-function settingsKeyboard(selectedMode) {
-  const rows = Object.entries(PERSONALITY_MODES).map(([id, mode]) => [{
-    text: (selectedMode === id ? "✅ " : "") + mode.label,
-    callback_data: "girl:mode:" + id
-  }]);
-  return { inline_keyboard: rows };
 }
 
 function parseCommand(text) {
