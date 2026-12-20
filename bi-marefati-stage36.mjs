@@ -953,6 +953,21 @@ function interactionKeyboard(config) {
   };
 }
 
+function personalityManagerKeyboard(config) {
+  const active = config.personalityProfile === "flirt"
+    ? "لاس‌زن 😏"
+    : config.personalityProfile === "girl"
+      ? "دخترونه 🎀"
+      : "معمولی 🙂";
+  return {
+    inline_keyboard: [
+      [{ text: "🎭 انتخاب شخصیت (فعلی: " + active + ")", callback_data: "bm:personality" }],
+      [{ text: "🗣 درجه ادب و ادبیات شخصیت‌ها", callback_data: "bm:personality_tones" }],
+      [{ text: "⬅️ منوی اصلی", callback_data: "bm:menu" }]
+    ]
+  };
+}
+
 function interactionSettingsText(config) {
   const master = config.interactionEnabled !== false;
   const call = config.callResponseEnabled !== false;
@@ -4235,9 +4250,9 @@ async function handleCallback(env, query) {
   const action = String(query.data || "").replace(/^bm:/, "");
   const ownerOnlyActions = [
     "settings", "pause", "resume", "reset_confirm", "reset_yes",
-    "interaction", "kv_mode", "ai_fallback_toggle", "low_cost_preset", "ai_provider", "ai_models", "ai_models_refresh",
+    "kv_mode", "ai_fallback_toggle", "low_cost_preset", "ai_provider", "ai_models", "ai_models_refresh",
     "interaction_toggle_master", "interaction_toggle_call", "interaction_toggle_auto", "interaction_toggle_smart", "interaction_toggle_reactions", "auto_chance", "random_daily", "behavior_mode", "ai_analytics",
-    "nickname_manage", "nickname_mode", "ai_tone", "personality", "personality_tones"
+    "nickname_manage", "nickname_mode", "ai_tone"
   ];
   if ((ownerOnlyActions.includes(action) || action.startsWith("ai_models_page:") ||
        action.startsWith("gemini_models_page:") || action.startsWith("gemini_model:") ||
@@ -4509,19 +4524,29 @@ async function handleCallback(env, query) {
     return;
   }
 
+  const canManagePersonality = isBotOwner(query.from.id, env) ||
+    botManagerIds(config).includes(String(query.from.id || ""));
+  if (action === "interaction" || action === "personality" ||
+      action === "personality_tones" || action.startsWith("personality_")) {
+    if (!canManagePersonality) {
+      await answerCallback(env, query, "⛔ فقط مالک بات یا مدیر اختصاصی بات به تنظیم شخصیت و ادبیات دسترسی دارد.");
+      return;
+    }
+  }
+
   if (action === "interaction") {
     await answerCallback(env, query);
     await editCallbackMessage(
       env,
       query,
-      interactionSettingsText(config),
-      isBotOwner(query.from.id, env) ? interactionKeyboard(config) : backKeyboard()
+      isBotOwner(query.from.id, env)
+        ? interactionSettingsText(config)
+        : "<b>🎭 تنظیمات شخصیت بی‌معرفتی</b>\\nفقط انتخاب شخصیت و درجه ادب در دسترس شماست.",
+      isBotOwner(query.from.id, env)
+        ? interactionKeyboard(config)
+        : personalityManagerKeyboard(config)
     );
     return;
-  }
-
-  if (action === "personality" || action === "personality_tones" || action.startsWith("personality_")) {
-    if (!isBotOwner(query.from.id, env)) { await answerCallback(env, query, "فقط مالک بات می‌تواند شخصیت و ادبیات را تغییر دهد."); return; }
   }
   if (action === "personality") {
     await answerCallback(env, query);
