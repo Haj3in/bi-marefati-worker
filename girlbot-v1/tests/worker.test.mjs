@@ -136,8 +136,9 @@ test("model selection stores the chosen Gemini model in the chat settings", asyn
     })]
   ]);
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (url, init) => {
-    assert.ok(String(url).endsWith("/" + (JSON.parse(init.body).method || "answerCallbackQuery")) || String(url).includes("/"));
+  const telegramMethods = [];
+  globalThis.fetch = async url => {
+    telegramMethods.push(String(url).split("/").pop());
     return new Response(JSON.stringify({ ok: true, result: true }), { status: 200 });
   };
 
@@ -173,6 +174,7 @@ test("model selection stores the chosen Gemini model in the chat settings", asyn
     const saved = JSON.parse(kv.get("girlbot:v1:settings:700502"));
     assert.equal(saved.provider, "gemini");
     assert.equal(saved.model, "gemini-4-neon");
+    assert.deepEqual(telegramMethods, ["answerCallbackQuery", "editMessageText"]);
   } finally {
     globalThis.fetch = originalFetch;
   }
