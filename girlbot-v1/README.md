@@ -30,6 +30,13 @@ Intentionally excluded:
 - src/ai.mjs — OpenRouter adapter and request controls.
 - src/personality.mjs — base identity and four mode instructions.
 - wrangler.toml.example — independent Worker and KV configuration template.
+- tests/ — initial prompt and Worker smoke tests.
+
+## Local checks
+
+Run the dependency-free smoke tests from this directory:
+
+       npm test
 
 ## Cloudflare setup
 
@@ -63,6 +70,7 @@ Intentionally excluded:
 
 - Use a separate BotFather token for this project. A Telegram bot token can only have one active webhook destination at a time.
 - Keep the existing production Worker, its Bot Token, and its KV namespace untouched.
+- For group mode changes, add this bot as a Telegram group administrator so Telegram can verify the clicking member’s administrator status. No extra group permissions are intentionally used.
 - Do not deploy this Worker using the production bot's token.
 - The initial Natural prompt is a foundation. The next stage will develop and evaluate the character in depth.
 - The four modes are wired into the settings UI, but their final personality prompts and regression tests are not complete yet.
