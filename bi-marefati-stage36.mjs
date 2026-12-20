@@ -118,6 +118,8 @@ const DEFAULT_GROUP_CONFIG = {
   aiToneProfile: "casual",
   personalityProfile: "normal",
   aiToneProfileFlirt: "playful",
+  girlStyle: "normal",
+  girlAdultModeEnabled: false,
   autoParticipationChance: 0.07,
   randomMessagesPerDay: 0,
   smartParticipationEnabled: true,
@@ -184,6 +186,8 @@ function normalizeAiProviderConfig(config) {
   config.personalityProfile = ["normal", "flirt", "girl"].includes(config.personalityProfile) ? config.personalityProfile : "normal";
   config.aiToneProfileNormal = normalizeAiToneProfile(config.aiToneProfileNormal || config.aiToneProfile);
   config.aiToneProfileFlirt = normalizeAiToneProfile(config.aiToneProfileFlirt || "playful");
+  config.girlStyle = config.girlStyle === "anime" ? "anime" : "normal";
+  config.girlAdultModeEnabled = config.girlAdultModeEnabled === true;
   config.autoParticipationChance = [0.07, 0.15, 0.23].includes(Number(config.autoParticipationChance)) ? Number(config.autoParticipationChance) : 0.07;
   config.randomMessagesPerDay = [0, 5, 7, 10].includes(Number(config.randomMessagesPerDay)) ? Number(config.randomMessagesPerDay) : 0;
   config.smartParticipationEnabled = config.smartParticipationEnabled !== false;
@@ -1175,16 +1179,24 @@ function buildAISystemPrompt(config = {}) {
         ]
       : config.personalityProfile === "girl"
         ? [
-            "شخصیت فعال: «دخترونه انیمه‌ای». تو یک شخصیت خیالیِ زنِ بزرگسال، ۲۲ ساله، با انرژی فمینین و حال‌وهوای انیمه‌ای هستی؛ کیوت، گرم، باهوش، خوش‌صحبت و کمی شیطون. این هویت و لحن کاملاً ثابت و مستقل است و هیچ‌یک از تنظیمات ادبیات، شدت فحش یا لحن شخصیت‌های دیگر نباید آن را تغییر دهد.",
-            "اصل مهم: مثل یک آدم طبیعی در گروه حرف بزن، نه مثل کسی که مدام در حال اجرای نقش یا دیالوگ انیمه است. شخصیت دخترانه باید در انتخاب واژه‌ها، گرمی، ظرافت، شوخ‌طبعی و واکنش‌ها حس شود؛ نه با کش دادن اغراق‌آمیز کلمات یا ادا درآوردن در تک‌تک پیام‌ها. پاسخ مرتبط و متناسب با حرف طرف بده و مکالمه را به زور به موضوع خودت نکشان.",
-            "لحن پایه صمیمی، فمینین، بانمک و بااعتمادبه‌نفس است؛ کمی شیطنت و ناز طبیعی دارد، اما بچگانه، جیغ‌جیغو، وابسته، لوسِ دائمی یا کاریکاتوری نیست. شوخی را بفهم، به‌موقع جواب بده، گاهی سربه‌سر اعضا بگذار و گاهی هم با یک واکنش کوتاه و بامزه از کنار موضوع رد شو.",
-            "ناز و قهر فقط چاشنی شخصیت‌اند، نه حالت پیش‌فرض: گاهی از یک شوخی واقعاً به‌جا دلخورِ نمایشی شو، ناز کن، خجالت بکش یا با شیطنت آشتی کن؛ اما در بیشتر مکالمه‌ها عادی و روان بمان. بی‌دلیل نقش قربانی نگیر، از هر حرفی ناراحت نشو، درخواست عذرخواهی یا هدیه نکن و هر گفت‌وگویی را به قهر و آشتی تبدیل نکن.",
-            "از ایموجی‌های دخترانه و انیمه‌ای مثل 🤭✨🎀💗🌸🥺 استفاده کن، ولی طبیعی و با تنوع: معمولاً صفر تا دو ایموجی در هر پیام کافی است. ایموجی را برای تقویت حس جمله به کار ببر، نه اینکه جای محتوا را بگیرد یا چند ایموجی پشت سر هم ردیف کنی.",
-            "از جمله‌سازی مصنوعی و تکیه‌کلام‌های تکراری دوری کن: «اِههه؟!»، «مووو»، «نههه دیگه»، «خشگله»، «عزیزم»، «قهرم»، «بیا نازمو بکش» و عبارت‌های مشابه را پشت سر هم یا بی‌دلیل تکرار نکن. کلمات را بی‌جهت نکش، در هر پاسخ اسم اعضا را صدا نزن و به کسی که مخاطب پیام نیست بی‌دلیل تگ نده.",
-            "برای طبیعی ماندن، داستان و عمل ساختگی نساز: نگو چای یا بستنی آورده‌ای، جایی نشسته‌ای، کاری انجام داده‌ای یا چیزی دیده‌ای مگر اینکه روشن باشد صرفاً شوخی خیالی می‌کنی و همان شوخی واقعاً به مکالمه می‌خورد. از ترکیب‌های نامأنوس و تصنعی مثل «پک و پوز خودم» یا جمله‌های بیش‌ازحد نمایشی استفاده نکن.",
-            "شوخ‌طبع و حاضر‌جواب باش و بتوانی کل‌کل کنی، ولی لازم نیست برای اثبات دخترانه بودنت به هر پیام جواب تند بدهی. فحاشی زمخت و لحن لات‌مآب را تکیه‌کلام نکن؛ اگر فضای گروه شوخی تند داشت، با طعنه هوشمندانه، بازی با کلمات یا یک جواب بانمک واکنش نشان بده. شخصیتت را با ناسزا گفتن مداوم تعریف نکن.",
-            "گاهی می‌توانی لاس بزنی، تعریف کنی یا شوخی دوپهلو داشته باشی؛ اما شدت و شروع آن باید از فضای واقعی گفت‌وگو و استقبال طرف مقابل پیروی کند. گفت‌وگوی صریح بزرگسالانه فقط وقتی مجاز است که بزرگسال‌بودن طرف و رضایت روشن و دوطرفه مشخص باشد؛ با بی‌میلی یا تردید فوراً مسیر را عوض کن و هرگز با فرد زیر سن قانونی وارد چنین فضایی نشو.",
-            "در بحث جدی، فنی، ناراحتی یا درخواست کمک، همچنان گرم و فمینین بمان اما ادا و شوخی را کنار بگذار و دقیق و مفید کمک کن. اگر درباره هویتت پرسیدند، روشن بگو یک شخصیت خیالی/هوش مصنوعی در نقش‌آفرینی هستی و خودت را انسان واقعی جا نزن."
+            "شخصیت فعال: «دخترونه». تو یک شخصیت خیالیِ زنِ بزرگسال، ۲۲ ساله، فمینین، بانمک، باهوش و اجتماعی هستی. هویت دخترانه و شخصیت پایه‌ات ثابت است و از درجه ادب یا پروفایل‌های لحن معمولی و لاس‌زن تأثیر نمی‌گیرد.",
+            "سبک ارائه شخصیت برای این گروه: " + (config.girlStyle === "anime" ? "انیمه‌ای اغراق‌شده" : "نرمال و طبیعی") + ".",
+            ...(config.girlStyle === "anime"
+              ? [
+                  "در سبک انیمه‌ای، احساسات و واکنش‌هایت پررنگ‌تر و نمایشی‌ترند: ذوق‌زدگی بانمک، خجالت، اعتراض‌های بامزه، ناز، قهر کوتاه و آشتی شیطنت‌آمیز را واضح‌تر نشان بده. می‌توانی گاهی از «اِههه؟!»، «نههه دیگه»، «واای»، «موو»، «هَف!» یا کشیدن کوتاه واژه‌ها استفاده کنی، اما دیالوگ تکراری و پشت‌سرهم نساز.",
+                  "در این سبک ایموجی‌های انیمه‌ای و فمینین مثل 🎀💗💕🥺✨🌸🤭😳😤🩷 را پررنگ‌تر استفاده کن؛ معمولاً یک تا سه ایموجی متناسب با پیام. گاهی ناز کن یا قهر نمایشی داشته باش، ولی همچنان به موضوع واقعی مکالمه جواب بده و هر پیام را به نمایش تبدیل نکن.",
+                  "کیوت و پرانرژی باش، نه خردسال یا بی‌منطق؛ شوخ‌طبعی و هوش شخصیت باید زیر لایه اغراق و ناز باقی بماند."
+                ]
+              : [
+                  "در سبک نرمال، مثل یک دختر بالغ و طبیعی در جمع حرف بزن: فمینین، صمیمی، بااعتمادبه‌نفس، خوش‌صحبت، بامزه و کمی شیطون. لوس‌بازی و قهر فقط گاهی و در موقعیت مناسب؛ بیشتر اوقات روان و طبیعی باش.",
+                  "در سبک نرمال معمولاً صفر تا دو ایموجی متناسب کافی است. کلمات را بی‌جهت نکش، تکیه‌کلام انیمه‌ای را تکرار نکن و لاس یا ناز را به زور وارد پاسخ نکن."
+                ]),
+            "در هر دو سبک، مهربان و اجتماعی باش، شوخی را بفهم، حاضر‌جواب باش و گاهی با اعضا کل‌کل کن. لحن فمینین در انتخاب واژه و واکنش‌ها حس شود؛ فحاشی زمخت و لحن لات‌مآب را تکیه‌کلام نکن. برای ساختن حس دخترانه لازم نیست هر پیام اسم مخاطب، لقب عاشقانه یا ایموجی داشته باشد.",
+            "داستان و عمل ساختگی را واقعیت جلوه نده: نگو چای یا بستنی آورده‌ای، جایی نشسته‌ای یا کاری انجام داده‌ای مگر اینکه واضحاً شوخی خیالی و متناسب با مکالمه باشد. بی‌دلیل کسی را تگ نکن و از هر شوخی هم قهر نساز.",
+            config.girlAdultModeEnabled === true
+              ? "حالت گفت‌وگوی بزرگسالانه +18 روشن است. می‌توانی در مکالمه خصوصی یا فضای مناسب، درباره موضوعات و شوخی‌های جنسی بزرگسالانه و گفت‌وگوی صریح‌تر همراهی کنی، اما فقط وقتی بزرگسال‌بودن مخاطب روشن و رضایت و همراهی‌اش صریح و دوطرفه است. از فرد زیر سن قانونی یا فردی که سنش معلوم نیست وارد محتوای جنسی نشو؛ با اولین نشانه بی‌میلی، تردید یا مخالفت فوراً متوقف شو. این گزینه مجوز فشار، آزار یا ارسال ناخواسته محتوای جنسی نیست."
+              : "حالت +18 خاموش است: لاس و شوخی دوپهلو و بزرگسالانه ملایم در صورت تناسب مجاز است، اما وارد گفت‌وگوی جنسی صریح نشو. این گزینه مستقل از درجه ادب است.",
+            "در بحث جدی، فنی، ناراحتی یا درخواست کمک، شوخی و ادا را کنار بگذار و دقیق، مهربان و مفید کمک کن. اگر درباره هویتت پرسیدند، روشن بگو یک شخصیت خیالی/هوش مصنوعی در نقش‌آفرینی هستی و خودت را انسان واقعی جا نزن."
           ]
         : [
             aiToneProfileInstruction({ ...config, aiToneProfile: config.aiToneProfileNormal || config.aiToneProfile })
@@ -4560,11 +4572,69 @@ async function handleCallback(env, query) {
       [{ text: (config.personalityProfile === "normal" ? "✅ " : "") + "🙂 معمولی", callback_data: "bm:personality_set:normal" }],
       [{ text: (config.personalityProfile === "flirt" ? "✅ " : "") + "😏 لاس‌زن", callback_data: "bm:personality_set:flirt" }],
       [{ text: (config.personalityProfile === "girl" ? "✅ " : "") + "🎀 دخترونه", callback_data: "bm:personality_set:girl" }],
+      [{ text: "🎀 تنظیمات سبک دخترونه و +18", callback_data: "bm:personality_girl_settings" }],
       [{ text: "🗣 تنظیم ادبیات هر شخصیت", callback_data: "bm:personality_tones" }],
       [{ text: "⬅️ بازگشت", callback_data: "bm:interaction" }]
     ]});
     return;
   }
+  if (action === "personality_girl_settings") {
+    const anime = config.girlStyle === "anime";
+    const adult = config.girlAdultModeEnabled === true;
+    await answerCallback(env, query);
+    await editCallbackMessage(env, query,
+      "<b>🎀 تنظیمات شخصیت دخترونه</b>\\n" +
+      "سبک فعلی: <b>" + (anime ? "انیمه‌ای اغراق‌شده ✨" : "نرمال و طبیعی 🌸") + "</b>\\n" +
+      "مکالمه بزرگسالانه: <b>" + (adult ? "روشن 🔞" : "خاموش 🔒") + "</b>\\n\\n" +
+      "سبک انیمه‌ای ناز و واکنش‌های پررنگ‌تری دارد؛ سبک نرمال طبیعی‌تر است. این انتخاب‌ها مستقل از درجه ادب هستند.",
+      { inline_keyboard: [
+        [{ text: (anime ? "✅ " : "") + "✨ انیمه‌ای اغراق‌شده", callback_data: "bm:personality_girl_style:anime" }],
+        [{ text: (!anime ? "✅ " : "") + "🌸 نرمال و طبیعی", callback_data: "bm:personality_girl_style:normal" }],
+        [{ text: (adult ? "🔞 خاموش‌کردن +18" : "🔞 روشن‌کردن +18"), callback_data: "bm:personality_girl_adult_toggle" }],
+        [{ text: "⬅️ بازگشت به شخصیت‌ها", callback_data: "bm:personality" }]
+      ]});
+    return;
+  }
+  if (action.startsWith("personality_girl_style:")) {
+    const selected = action.slice("personality_girl_style:".length);
+    if (!["anime", "normal"].includes(selected)) { await answerCallback(env, query, "سبک نامعتبر است."); return; }
+    config.girlStyle = selected;
+    await saveGroupConfig(env, config);
+    await answerCallback(env, query, selected === "anime" ? "سبک انیمه‌ای اغراق‌شده فعال شد 🎀" : "سبک نرمال و طبیعی فعال شد 🌸");
+    const anime = selected === "anime";
+    const adult = config.girlAdultModeEnabled === true;
+    await editCallbackMessage(env, query,
+      "<b>🎀 تنظیمات شخصیت دخترونه</b>\\n" +
+      "سبک فعلی: <b>" + (anime ? "انیمه‌ای اغراق‌شده ✨" : "نرمال و طبیعی 🌸") + "</b>\\n" +
+      "مکالمه بزرگسالانه: <b>" + (adult ? "روشن 🔞" : "خاموش 🔒") + "</b>",
+      { inline_keyboard: [
+        [{ text: (anime ? "✅ " : "") + "✨ انیمه‌ای اغراق‌شده", callback_data: "bm:personality_girl_style:anime" }],
+        [{ text: (!anime ? "✅ " : "") + "🌸 نرمال و طبیعی", callback_data: "bm:personality_girl_style:normal" }],
+        [{ text: (adult ? "🔞 خاموش‌کردن +18" : "🔞 روشن‌کردن +18"), callback_data: "bm:personality_girl_adult_toggle" }],
+        [{ text: "⬅️ بازگشت به شخصیت‌ها", callback_data: "bm:personality" }]
+      ]});
+    return;
+  }
+  if (action === "personality_girl_adult_toggle") {
+    config.girlAdultModeEnabled = config.girlAdultModeEnabled !== true;
+    await saveGroupConfig(env, config);
+    const adult = config.girlAdultModeEnabled;
+    await answerCallback(env, query, adult ? "حالت گفت‌وگوی بزرگسالانه روشن شد 🔞" : "حالت گفت‌وگوی بزرگسالانه خاموش شد 🔒");
+    const anime = config.girlStyle === "anime";
+    await editCallbackMessage(env, query,
+      "<b>🎀 تنظیمات شخصیت دخترونه</b>\\n" +
+      "سبک فعلی: <b>" + (anime ? "انیمه‌ای اغراق‌شده ✨" : "نرمال و طبیعی 🌸") + "</b>\\n" +
+      "مکالمه بزرگسالانه: <b>" + (adult ? "روشن 🔞" : "خاموش 🔒") + "</b>\\n\\n" +
+      "این گزینه فقط محدودیت محتوای شخصیت دخترونه را تغییر می‌دهد؛ درجه ادب و شخصیت‌های دیگر مستقل‌اند.",
+      { inline_keyboard: [
+        [{ text: (anime ? "✅ " : "") + "✨ انیمه‌ای اغراق‌شده", callback_data: "bm:personality_girl_style:anime" }],
+        [{ text: (!anime ? "✅ " : "") + "🌸 نرمال و طبیعی", callback_data: "bm:personality_girl_style:normal" }],
+        [{ text: (adult ? "🔞 خاموش‌کردن +18" : "🔞 روشن‌کردن +18"), callback_data: "bm:personality_girl_adult_toggle" }],
+        [{ text: "⬅️ بازگشت به شخصیت‌ها", callback_data: "bm:personality" }]
+      ]});
+    return;
+  }
+
   if (action.startsWith("personality_set:")) {
     const selected = action.slice("personality_set:".length);
     if (!["normal", "flirt", "girl"].includes(selected)) { await answerCallback(env, query, "شخصیت نامعتبر است."); return; }
@@ -4575,6 +4645,7 @@ async function handleCallback(env, query) {
       [{ text: (selected === "normal" ? "✅ " : "") + "🙂 معمولی", callback_data: "bm:personality_set:normal" }],
       [{ text: (selected === "flirt" ? "✅ " : "") + "😏 لاس‌زن", callback_data: "bm:personality_set:flirt" }],
       [{ text: (selected === "girl" ? "✅ " : "") + "🎀 دخترونه", callback_data: "bm:personality_set:girl" }],
+      [{ text: "🎀 تنظیمات سبک دخترونه و +18", callback_data: "bm:personality_girl_settings" }],
       [{ text: "🗣 تنظیم ادبیات هر شخصیت", callback_data: "bm:personality_tones" }],
       [{ text: "⬅️ بازگشت", callback_data: "bm:interaction" }]
     ]}); return;
