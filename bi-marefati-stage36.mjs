@@ -4569,6 +4569,7 @@ async function handleCallback(env, query) {
       return;
     }
     config.aiToneProfile = selected;
+    config.aiToneProfileNormal = selected;
     await saveGroupConfig(env, config);
     await answerCallback(env, query, "سبک ادبیات روی «" + AI_TONE_PROFILES[selected].label + "» تنظیم شد.");
     await editCallbackMessage(env, query, aiToneProfileText(config), aiToneProfileKeyboard(config));
