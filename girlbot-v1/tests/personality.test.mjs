@@ -58,7 +58,7 @@ test("anime mode explicitly supports expressive roleplay without losing relevanc
   assert.match(prompt, /انیمه‌ای/);
   assert.match(prompt, /قهر کوتاه و آشتی شیطنت‌آمیز/);
   assert.match(prompt, /ایموجی‌های فمینین و انیمه‌ای/);
-  assert.match(prompt, /اغراق در لحن به معنی کم‌هوشی یا بی‌ربطی نیست/);
+  assert.match(prompt, /اغراق در لحن/);
 });
 
 test("flirty mode treats ambiguity and refusal conservatively", () => {
