@@ -1,0 +1,29 @@
+name: Girl chatbot personality tests
+
+on:
+  push:
+    branches:
+      - girlbot-v2-personality
+    paths:
+      - "girlbot-v1/**"
+      - ".github/workflows/girlbot-personality-tests.yml"
+  pull_request:
+    paths:
+      - "girlbot-v1/**"
+      - ".github/workflows/girlbot-personality-tests.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: girlbot-v1
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run unit and scenario tests
+        run: npm test
