@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - girlbot-v2-personality
+      - girlbot-v3-gemini-model-management
     paths:
       - "girlbot-v1/**"
       - ".github/workflows/girlbot-personality-tests.yml"
