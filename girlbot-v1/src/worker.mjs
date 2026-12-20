@@ -228,7 +228,7 @@ async function handleCallback(env, query) {
     }
 
     settings.provider = normalizeProvider(provider);
-    settings.model = getDefaultModel(env, settings.provider);
+    settings.model = settings.models[settings.provider] || getDefaultModel(env, settings.provider);
     await saveChatSettings(env, chat.id, settings);
     await answerCallback(env, query.id, "سرویس هوش مصنوعی روی " + AI_PROVIDERS[provider].shortLabel + " قرار گرفت.");
     await editMessage(env, chat.id, query.message.message_id, settingsText(settings), settingsKeyboard(settings));
@@ -286,6 +286,7 @@ async function handleCallback(env, query) {
     }
 
     settings.model = model.id;
+    settings.models[settings.provider] = model.id;
     await saveChatSettings(env, chat.id, settings);
     await answerCallback(env, query.id, "مدل " + model.id + " انتخاب شد.");
     await editMessage(env, chat.id, query.message.message_id, settingsText(settings), settingsKeyboard(settings));
@@ -545,27 +546,56 @@ async function getChatSettings(env, chatId) {
 
 function defaultChatSettings(env) {
   const provider = normalizeProvider(env.AI_PROVIDER || "gemini");
+  const geminiModel = getDefaultModel(env, "gemini");
+  const openRouterModel = getDefaultModel(env, "openrouter");
   return {
     mode: "natural",
     provider,
-    model: getDefaultModel(env, provider)
+    model: provider === "gemini" ? geminiModel : openRouterModel,
+    models: {
+      gemini: geminiModel,
+      openrouter: openRouterModel
+    }
   };
 }
 
 function normalizeChatSettings(value, env) {
   const defaults = defaultChatSettings(env);
   const provider = normalizeProvider(value && value.provider || defaults.provider);
-  const requestedModel = String(value && value.model || "");
-  let model = defaults.model;
+  const savedModels = value && value.models && typeof value.models === "object" ? value.models : {};
+  const legacyActiveModel = String(value && value.model || "");
 
-  if (provider === "gemini" && /^gemini-[a-z0-9._-]+$/i.test(requestedModel)) model = requestedModel;
-  if (provider === "openrouter" && /^[a-z0-9._:/-]{1,180}$/i.test(requestedModel)) model = requestedModel;
+  const geminiModel = normalizeStoredModel(
+    "gemini",
+    savedModels.gemini || (provider === "gemini" ? legacyActiveModel : ""),
+    defaults.models.gemini
+  );
+  const openRouterModel = normalizeStoredModel(
+    "openrouter",
+    savedModels.openrouter || (provider === "openrouter" ? legacyActiveModel : ""),
+    defaults.models.openrouter
+  );
+  const models = {
+    gemini: geminiModel,
+    openrouter: openRouterModel
+  };
 
   return {
     mode: normalizeMode(value && value.mode),
     provider,
-    model
+    model: models[provider],
+    models
   };
+}
+
+function normalizeStoredModel(provider, value, fallback) {
+  const model = String(value || "").trim();
+  if (provider === "gemini") {
+    return /^gemini-[a-z0-9._-]+$/i.test(model) ? model : fallback;
+  }
+  return /^[a-z0-9._:/-]{1,180}$/i.test(model) && !/^gemini-/i.test(model)
+    ? model
+    : fallback;
 }
 
 async function saveChatSettings(env, chatId, settings) {
