@@ -5,7 +5,7 @@ on:
     branches:
       - girlbot-v3-gemini-model-management
     paths:
-      - "girlbot-v1/NAZGOL_DEVELOPER_HANDOFF.zip"
+      - "girlbot-v1/.handoff-ready"
   workflow_dispatch:
 
 permissions:
@@ -30,16 +30,21 @@ jobs:
         with:
           node-version: 22
 
-      - name: Safely extract the handoff archive
+      - name: Assemble and safely extract the handoff archive
         shell: bash
         run: |
+          set -euo pipefail
+          archive="${RUNNER_TEMP}/NAZGOL_DEVELOPER_HANDOFF.zip"
+          find girlbot-v1/.handoff-parts -maxdepth 1 -type f -name 'part-*.b64' -print | sort | while read -r part; do cat "$part"; done | base64 --decode > "$archive"
+          unzip -tq "$archive"
           python - <<'PY'
           from pathlib import Path
           from zipfile import ZipFile
           import shutil
+          import os
 
-          archive = Path("girlbot-v1/NAZGOL_DEVELOPER_HANDOFF.zip")
-          temporary = Path("${{ runner.temp }}") / "nazgol-handoff"
+          archive = Path(os.environ["RUNNER_TEMP"]) / "NAZGOL_DEVELOPER_HANDOFF.zip"
+          temporary = Path(os.environ["RUNNER_TEMP"]) / "nazgol-handoff"
           destination = temporary.resolve()
           temporary.mkdir(parents=True, exist_ok=True)
 
@@ -81,15 +86,17 @@ jobs:
         working-directory: girlbot-v1
         run: npm test
 
-      - name: Commit the extracted source tree
+      - name: Remove transfer chunks and commit tested source
         shell: bash
         run: |
+          set -euo pipefail
+          rm -rf girlbot-v1/.handoff-parts girlbot-v1/.handoff-ready
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add girlbot-v1
+          git add -A girlbot-v1
           if git diff --cached --quiet; then
             echo "No source-tree changes to commit."
             exit 0
           fi
-          git commit -m "chore(nazgol): sync latest developer handoff snapshot"
+          git commit -m "chore(nazgol): sync latest tested developer handoff"
           git push origin "HEAD:${GITHUB_REF_NAME}"
