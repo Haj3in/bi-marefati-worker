@@ -1,4 +1,14 @@
+# Secrets and local Cloudflare configuration
+.env
+.env.*
+!.env.example
+.dev.vars*
 wrangler.toml
-.dev.vars
+
+# Dependencies and local tooling
 node_modules/
 .wrangler/
+
+# Local files
+*.log
+.DS_Store
