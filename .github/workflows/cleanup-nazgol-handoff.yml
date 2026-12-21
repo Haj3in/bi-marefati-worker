@@ -1,0 +1,30 @@
+name: Clean incomplete Nazgol handoff transfer
+
+on:
+  push:
+    branches:
+      - girlbot-v3-gemini-model-management
+    paths:
+      - "girlbot-v1/.handoff-cleanup"
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Remove temporary transfer material
+        run: |
+          rm -rf girlbot-v1/.handoff-parts
+          rm -f girlbot-v1/.handoff-ready girlbot-v1/.handoff-cleanup girlbot-v1/.handoff-parts/TRANSFER_STATUS.txt
+          rm -f .github/workflows/sync-nazgol-handoff.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "chore(nazgol): remove incomplete handoff staging files"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
