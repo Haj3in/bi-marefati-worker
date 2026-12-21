@@ -1,127 +1,125 @@
-# Girl Chatbot V1 — Stage 3: Gemini + Model Management
+# نازگل | Girlbot V1
 
-A separate Telegram chatbot project branched from the Stage 35 codebase. This project does not use Stage 36 code and does not replace the original bot.
+بات گفت‌وگوی تلگرامی فارسی با شخصیت قابل‌تنظیم، اتصال به Google Gemini و OpenRouter و منوی انتخاب مدل. این پوشه یک پروژه‌ی مستقل داخل مخزن عمومی بی‌معرفتی است و نباید با Worker اصلی بی‌معرفتی اشتباه گرفته یا با توکن و KV آن Deploy شود.
 
-## Stage 3 additions
+> **وضعیت فعلی:** Stage 3 — اتصال Gemini و OpenRouter، انتخاب Provider و Model برای هر چت، کاتالوگ زنده‌ی مدل‌ها و چهار مود شخصیت پیاده‌سازی شده‌اند. حافظه‌ی پایدار مکالمه، حافظه‌ی اعضا، fallback خودکار و مشارکت خودجوش هنوز پیاده‌سازی نشده‌اند. محدودیت‌ها در [فهرست باگ‌ها و کارهای ناتمام](docs/KNOWN_ISSUES.md) ثبت شده‌اند.
 
-- Google Gemini Developer API integration using the REST generateContent endpoint.
-- OpenRouter remains available as an optional second provider.
-- Provider choice is stored per chat: Gemini or OpenRouter.
-- Model choice is stored per chat and survives Worker restarts.
-- /settings provides personality, provider, and model controls.
-- /models opens the current provider's model catalog.
-- /refreshmodels fetches the latest catalog from the selected provider.
-- Telegram inline buttons support model selection and pagination.
-- Gemini models are filtered to those that explicitly support generateContent.
-- OpenRouter models are filtered for text-output chat-completions support; free and priced models are marked separately.
-- Provider model catalogs are cached in the project's own KV namespace to avoid fetching the catalog on every menu opening.
-- /health reports configured provider availability without exposing credentials.
+## لینک‌های پروژه
+- [سورس نازگل در GitHub](https://github.com/Haj3in/bi-marefati-worker/tree/girlbot-v3-gemini-model-management/girlbot-v1)
+- [معماری فنی](docs/ARCHITECTURE.md)
+- [نصب و راه‌اندازی از صفر روی Cloudflare](docs/DEPLOYMENT.md)
+- [باگ‌ها، محدودیت‌ها و نقشه‌ی ادامه](docs/KNOWN_ISSUES.md)
+- [راهنمای تحویل به توسعه‌دهنده‌ی بعدی](docs/HANDOFF.md)
+- [طراحی شخصیت رُزا](docs/personality-design.md)
+- [مجوز MIT](../LICENSE)
 
-## AI provider defaults
+## معرفی پروژه
+نازگل یک بات مکالمه‌ای تلگرام است که هسته‌ی آن یک شخصیت خیالی فارسی‌زبان و چهار مود رفتاری مستقل است. هدف این نسخه، پاسخ‌گویی به پیام‌های کاربر با لحن انتخابی و امکان مدیریت مدل و سرویس AI از داخل تلگرام است؛ نه اینکه بات بدون دعوت در گروه حرف بزند یا وانمود کند مکالمات قدیمی را به خاطر دارد.
 
-The example configuration starts with:
+**نام پیش‌فرض داخل سورس رُزا است.** با متغیر BOT_DISPLAY_NAME می‌توان نام نمایشی را به «نازگل» یا نام دلخواه تغییر داد. تغییر نام نمایشی به‌تنهایی شخصیت یا مدل AI را عوض نمی‌کند.
 
-- Provider: gemini
-- Model: gemini-3.8-flash
-- Optional second provider: openrouter
-- OpenRouter default model: openrouter/free
+## امکانات پیاده‌سازی‌شده
 
-The Gemini model list is obtained from Google's GET /v1beta/models endpoint. Only entries whose supportedGenerationMethods include generateContent are offered, because this Worker currently uses that generation method. The model metadata's baseModelId is used as the model ID when available.
+### ۱. گفت‌وگو در تلگرام
+- در چت خصوصی به پیام‌های متنی کاربر پاسخ می‌دهد.
+- در گروه و سوپرگروه فقط وقتی پاسخ می‌دهد که کاربر بات را منشن کند یا به پیام خود بات Reply بزند.
+- پاسخ را به پیام اصلی Reply می‌کند.
+- پیام‌های طولانی را به چند بخش سازگار با محدودیت تلگرام تقسیم می‌کند.
+- پیام‌های ارسالی از طرف بات‌ها و پیام‌های بدون متن در مسیر فعلی پردازش نمی‌شوند.
 
-The OpenRouter catalog is obtained from GET /api/v1/models?output_modalities=text and narrowed to models that expose the chat-completions endpoint.
+### ۲. چهار مود شخصیت
+| مود | توضیح |
+|---|---|
+| **Natural — طبیعی** | گرم، صمیمی، بالغ و محاوره‌ای؛ بدون ناز و اغراق اجباری |
+| **Playful — صمیمی و شیطون** | شوخی، کل‌کل دوستانه، تیکه‌ی سبک و انرژی بیشتر |
+| **Flirty — دلبر و مخ‌زن** | کاریزماتیک و اهل تعریف و لاس؛ با دیدن بی‌میلی یا مخالفت عقب می‌کشد |
+| **Anime — انیمه‌ای** | پرانرژی، کیوت و اغراق‌آمیز؛ اما همچنان باید به حرف واقعی مخاطب جواب بدهد |
 
-A model appearing in a provider's catalog does not guarantee that the account/key is entitled to call it, that it is currently available, or that it is free. Google account tier and model-specific eligibility still apply. OpenRouter paid models can incur charges; the model menu marks zero-priced catalog entries with 🆓 and priced entries with 💳.
+هر چهار مود یک هویت پایه‌ی ثابت دارند. پاسخ مرتبط و درست، فارسی طبیعی، تشخیص موضوع جدی، احترام به مرز مخاطب و پرهیز از جعل خاطره یا تجربه‌ی واقعی بر تزئینات و ایموجی اولویت دارند. جزئیات در [طراحی شخصیت](docs/personality-design.md) آمده است.
 
-## Required Cloudflare secrets
+### ۳. دو سرویس هوش مصنوعی
+- **Google Gemini:** تولید پاسخ با Gemini Developer API و روش generateContent.
+- **OpenRouter:** تولید پاسخ با Chat Completions و مدل انتخاب‌شده.
+- می‌توان هر دو کلید را در Cloudflare ثبت کرد و از داخل منو Provider فعال را تغییر داد.
+- Provider و مدل انتخاب‌شده برای هر چت جداگانه ذخیره می‌شود.
 
-Required for the default Gemini setup:
+**نکته:** خطای Provider انتخاب‌شده باعث سوییچ خودکار به Provider دیگر نمی‌شود؛ fallback خودکار هنوز در برنامه‌ی آینده است.
 
-    npx wrangler secret put BOT_TOKEN
-    npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
-    npx wrangler secret put GEMINI_API_KEY
+### ۴. فهرست زنده‌ی مدل‌ها
+- فهرست Gemini از API گوگل دریافت می‌شود و فقط مدل‌های سازگار با generateContent نمایش داده می‌شوند.
+- فهرست OpenRouter از کاتالوگ آن سرویس دریافت و برای مدل‌های متنی/Chat Completions فیلتر می‌شود.
+- مدل‌هایی که قیمت ورودی و خروجی آن‌ها در کاتالوگ OpenRouter صفر است با 🆓 و مدل‌های قیمت‌دار با 💳 مشخص می‌شوند.
+- کاتالوگ دریافت‌شده در KV ذخیره می‌شود تا همیشه لازم نباشد برای بازکردن منو یک درخواست تازه زده شود.
+- هر صفحه ۸ مدل دارد و دکمه‌های قبلی، بعدی و تازه‌سازی در دسترس‌اند.
+- مدل انتخاب‌شده برای هر Provider در تنظیمات همان چت نگه‌داری می‌شود.
 
-Optional, only when you want to switch to OpenRouter:
+رایگان‌بودن قیمت مدل در کاتالوگ به معنی سهمیه‌ی نامحدود، دسترسی دائمی یا تضمین قابل‌استفاده‌بودن مدل برای حساب تو نیست.
 
-    npx wrangler secret put OPENROUTER_API_KEY
+### ۵. تنظیمات و دسترسی مدیران
+- دستور /settings منوی تنظیم مود شخصیت، Provider و مدل را باز می‌کند.
+- /models فهرست مدل‌های Provider فعال را نمایش می‌دهد.
+- /refreshmodels کاتالوگ Provider فعال را تازه‌سازی می‌کند.
+- در چت خصوصی، کاربر تنظیمات همان چت را تغییر می‌دهد.
+- در گروه، Worker مجوز را با Telegram getChatMember دوباره بررسی می‌کند و فقط Creator یا Administrator اجازه‌ی تغییر دارد.
+- برای بررسی قابل‌اتکای وضعیت سایر اعضا، خود بات باید Administrator گروه باشد.
 
-Keep credentials in Cloudflare Worker Secrets. Do not put keys in wrangler.toml, source files, GitHub commits, or Telegram messages.
+### ۶. سلامت و پایش پایه
+- مسیر GET /health وضعیت کلی Worker، نسخه‌ی شخصیت، وجود Secretها و Binding مربوط به KV را به‌صورت JSON نشان می‌دهد.
+- این Endpoint مقدار توکن یا API Key را برنمی‌گرداند.
+- خطاهای Webhook و AI در لاگ Worker ثبت می‌شوند؛ هنگام اشتراک‌گذاری لاگ‌ها باید داده‌های خصوصی حذف شوند.
 
-## Cloudflare setup
+## دستورهای تلگرام
+| دستور | کاربرد |
+|---|---|
+| /start | پیام خوش‌آمد و منوی سریع |
+| /help | راهنمای کوتاه |
+| /settings | تنظیم مود شخصیت، Provider و مدل |
+| /models | مشاهده‌ی کاتالوگ مدل Provider فعال |
+| /refreshmodels | دریافت دوباره‌ی فهرست مدل‌ها |
 
-1. Copy wrangler.toml.example to wrangler.toml.
-2. Create a NEW KV namespace for this project:
+## امکاناتی که هنوز ساخته نشده‌اند
+این موارد را نباید به‌عنوان قابلیت فعال نسخه‌ی فعلی معرفی کرد:
 
-       npx wrangler kv namespace create GIRL_BOT_KV
+| قابلیت | وضعیت |
+|---|---|
+| حافظه‌ی چند پیام اخیر و تاریخچه‌ی مکالمه | پیاده‌سازی نشده |
+| حافظه‌ی اختصاصی اعضا، یادداشت و رابطه | پیاده‌سازی نشده |
+| خلاصه‌سازی مکالمه و بازیابی حافظه | پیاده‌سازی نشده |
+| مشارکت خودجوش یا شروع گفت‌وگو بدون منشن | عمداً غیرفعال |
+| Fallback خودکار بین Gemini و OpenRouter | پیاده‌سازی نشده |
+| صف AI و پردازش غیرهم‌زمان | پیاده‌سازی نشده |
+| تصاویر، فایل‌ها، صوت و ورودی چندرسانه‌ای | پیاده‌سازی نشده |
+| شمارنده، یادآوری، تولد و مناسبت | خارج از محدوده‌ی این پروژه |
+| آمار اعضا، رتبه‌بندی، لقب و مدیران اختصاصی | خارج از محدوده‌ی این پروژه |
+| پنل مالک و داشبورد پیچیده‌ی مدیریتی | پیاده‌سازی نشده |
 
-3. Put the returned namespace ID into the GIRL_BOT_KV binding in wrangler.toml. Do not reuse the production bot's KV namespace.
-4. Set BOT_USERNAME to the new bot's username without @.
-5. Add the required Worker secrets shown above.
-6. Optionally add the OpenRouter secret if you want both providers available.
-7. Deploy from this directory:
+این پروژه از امکانات Worker اصلی بی‌معرفتی ارث‌بری خودکار ندارد؛ سورس Girlbot و Worker بی‌معرفتی مستقل‌اند.
 
-       npx wrangler deploy
+## نصب سریع
+برای راهنمای کامل Windows/PowerShell و Cloudflare فایل [DEPLOYMENT.md](docs/DEPLOYMENT.md) را دنبال کن. خلاصه‌ی مراحل:
+1. شاخه‌ی girlbot-v3-gemini-model-management را Clone کن.
+2. وارد پوشه‌ی girlbot-v1 شو و npm test را اجرا کن.
+3. یک KV namespace اختصاصی بساز و آن را با Binding دقیق GIRL_BOT_KV متصل کن.
+4. توکن BotFather و Secretهای موردنیاز را در Cloudflare ثبت کن.
+5. Worker را Deploy کن و Webhook تلگرام را به مسیر /telegram وصل کن.
+6. /health و سپس /start را آزمایش کن.
 
-8. Register the Telegram webhook at:
+**از Bot Token، KV namespace یا API Key پروژه‌ی بی‌معرفتی یا هر Worker دیگر استفاده نکن.** هر Bot Token یک مقصد Webhook فعال دارد؛ ثبت Webhook جدید با همان Token می‌تواند مقصد قبلی آن ربات را جابه‌جا کند.
 
-       https://YOUR-WORKER.workers.dev/telegram
+## تست‌ها
+از Node.js 22 و تست داخلی Node استفاده شده است. تست‌ها با پاسخ‌های Mock اجرا می‌شوند و برای اجرای معمول، API واقعی لازم ندارند:
 
-   Set Telegram's secret_token to the exact value stored in TELEGRAM_WEBHOOK_SECRET. Use allowed_updates containing message and callback_query.
-9. Check:
+    npm test
 
-       https://YOUR-WORKER.workers.dev/health
+GitHub Actions با تغییر فایل‌های girlbot-v1 نیز تست‌ها را اجرا می‌کند. پاس‌شدن تست‌های Mock، اعتبار Tokenها، اتصال واقعی تلگرام، وضعیت Cloudflare یا کیفیت مکالمه‌ی زنده را اثبات نمی‌کند.
 
-## Telegram controls
+## معماری و حریم خصوصی
+- تنظیمات چت و کاتالوگ مدل‌ها در KV اختصاصی همین پروژه ذخیره می‌شوند.
+- این نسخه آرشیو دائمی همه‌ی پیام‌های گروه ایجاد نمی‌کند.
+- هنگام درخواست AI، متن پیام فعلی و در صورت وجود متن پیام Reply‌شده به Provider انتخاب‌شده فرستاده می‌شود؛ نام نمایشی فرستنده و نویسنده‌ی پیام قبلی نیز در زمینه قرار می‌گیرد.
+- حافظه‌ی مکالمه و حافظه‌ی اعضا هنوز وجود ندارد؛ بنابراین بات نباید مدعی یادآوری چت‌های قبلی شود.
+- سیاست پردازش و نگهداری متن ارسالی به سرویس AI تابع Provider انتخاب‌شده است. اعضای گروه را از ارسال پیام به سرویس ثالث مطلع کن.
+- Token و API Key را فقط در Cloudflare Worker Secrets نگه دار؛ نه در سورس، GitHub، فایل wrangler.toml یا پیام تلگرام.
 
-- /start — welcome message and quick access to the four personality modes.
-- /settings — change personality mode, AI provider, and open the model selector.
-- /models — open the current provider's model list (uses the cached catalog when available).
-- /refreshmodels — fetch a fresh model catalog from the selected provider.
-- The model selector displays eight entries per page.
-- In groups, configuration changes are restricted to Telegram group administrators. For Telegram to verify other users' administrator status, add the bot itself as a group administrator. No extra group permissions are intentionally used.
-
-## Personality
-
-The female character is a fictional adult persona named رُزا by default. The four modes remain:
-- Natural
-- Playful
-- Flirty
-- Anime
-
-The personality prompt, examples, and 28 evaluation scenarios from Stage 2 are retained.
-
-## Existing scope and exclusions
-
-Intentionally excluded:
-- Counter, reminders, birthdays, events, member rankings, nickname management.
-- Legacy AI dashboards, provider menus unrelated to this project, admin-manager menus.
-- Automatic group participation and unsolicited messages.
-- Persistent conversation history and member memory; planned for later work.
-- Stage 36 personality/reaction changes.
-
-## Local checks
-
-Run tests from this directory:
-
-       npm test
-
-The tests use mocked provider responses. They do not consume Gemini/OpenRouter quota and do not prove that your actual API key or Telegram token is live and valid.
-
-## Deployment safeguards
-
-- Use a separate BotFather token for this project. A Telegram bot token can only have one active webhook destination at a time.
-- Keep the existing production Worker, its Bot Token, and its KV namespace untouched.
-- Do not deploy this Worker using the production bot's token or KV.
-- Do not share API keys in GitHub or chat.
-- The model catalog is cached in the dedicated KV namespace; use /refreshmodels to update it on demand.
-
-## Next stages
-
-Stage 2: professional personality design, natural Persian dialogue, and a 28-case evaluation set.
-
-Stage 3 (current): Gemini and OpenRouter adapters, provider selection, persistent model selection, live model catalogs, and refresh/pagination controls.
-
-Stage 4: short conversation context, member-specific memory, and social continuity with privacy-aware storage.
-
-Stage 5: provider fallback, queueing only if real traffic requires it, latency and token tuning, and robustness tests.
-
-Stage 6: private/group beta testing and release checklist.
+## انتشار و همکاری
+مخزن عمومی است، اما سورس Girlbot روی شاخه‌ی girlbot-v3-gemini-model-management قرار دارد. لینک مستقیم پوشه و راهنمای همکاری در بالا آمده است. پیش از استفاده‌ی عملی، تست‌ها و نصب در یک گروه آزمایشی انجام شود. مجوز پروژه در فایل LICENSE ریشه‌ی Repository قرار دارد.
