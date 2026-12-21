@@ -1,0 +1,95 @@
+name: Sync NAZGOL handoff snapshot
+
+on:
+  push:
+    branches:
+      - girlbot-v3-gemini-model-management
+    paths:
+      - "girlbot-v1/NAZGOL_DEVELOPER_HANDOFF.zip"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nazgol-handoff-sync
+  cancel-in-progress: false
+
+jobs:
+  extract-test-and-commit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          persist-credentials: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Safely extract the handoff archive
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import shutil
+
+          archive = Path("girlbot-v1/NAZGOL_DEVELOPER_HANDOFF.zip")
+          temporary = Path("${{ runner.temp }}") / "nazgol-handoff"
+          destination = temporary.resolve()
+          temporary.mkdir(parents=True, exist_ok=True)
+
+          with ZipFile(archive) as zf:
+              for info in zf.infolist():
+                  target = (temporary / info.filename).resolve()
+                  if not target.is_relative_to(destination):
+                      raise SystemExit(f"Unsafe archive path: {info.filename}")
+              zf.extractall(temporary)
+
+          source = temporary / "NAZGOL_DEVELOPER_HANDOFF"
+          required = [
+              source / "src" / "worker.mjs",
+              source / "src" / "memory.mjs",
+              source / "migrations" / "0001_memory_history.sql",
+              source / "tests" / "worker.test.mjs",
+              source / "README.md",
+          ]
+          missing = [str(path) for path in required if not path.is_file()]
+          if missing:
+              raise SystemExit("Archive is incomplete: " + ", ".join(missing))
+
+          target_dir = Path("girlbot-v1")
+          for item in source.iterdir():
+              target = target_dir / item.name
+              if item.is_dir():
+                  shutil.copytree(item, target, dirs_exist_ok=True)
+              else:
+                  shutil.copy2(item, target)
+          PY
+
+      - name: Check JavaScript syntax
+        working-directory: girlbot-v1
+        shell: bash
+        run: |
+          find src tests -name '*.mjs' -type f -print0 | xargs -0 -n1 node --check
+
+      - name: Run the complete test suite
+        working-directory: girlbot-v1
+        run: npm test
+
+      - name: Commit the extracted source tree
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add girlbot-v1
+          if git diff --cached --quiet; then
+            echo "No source-tree changes to commit."
+            exit 0
+          fi
+          git commit -m "chore(nazgol): sync latest developer handoff snapshot"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
