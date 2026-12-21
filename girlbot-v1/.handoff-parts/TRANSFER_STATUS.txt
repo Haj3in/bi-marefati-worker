@@ -1,1 +1,0 @@
-Transfer is incomplete. Do not assemble or deploy until all archive parts are present.
